@@ -1,22 +1,33 @@
 package lostfound.ui;
 
+import lostfound.matching.MatchResult;
 import lostfound.service.LostFoundService;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
+import javax.swing.event.AncestorEvent;
+import javax.swing.event.AncestorListener;
 import java.awt.*;
+import java.util.List;
 
 /**
- * 메인 프레임: 상단 헤더(서비스 이름·온라인/오프라인 상태)와 3개 핵심 화면 탭.
+ * 메인 프레임: 상단 헤더(서비스 이름·온라인/오프라인 상태)와 4개 핵심 화면 탭.
  */
 public class MainFrame extends JFrame {
+
+    /** 관리자 권한 탭 접속 비밀번호 (환경변수 LF_ADMIN_PASSWORD 미설정 시 기본값 사용) */
+    private static final String DEFAULT_ADMIN_PASSWORD = "1234";
+    private static final int ADMIN_TAB_INDEX = 3;
 
     private final LostFoundService service;
     private final JTabbedPane tabbedPane = new JTabbedPane();
     private final Theme.Chip modeChip = Theme.chip("", Theme.NEUTRAL_SOFT, Theme.MUTED);
     private final Theme.RoundButton toggleModeBtn = Theme.ghostButton("");
+
+    private final MatchResultPanel resultPanel;
+    private final MatchResultPanel adminPanel;
 
     public MainFrame(LostFoundService service) {
         this.service = service;
@@ -31,9 +42,24 @@ public class MainFrame extends JFrame {
 
         add(buildHeader(), BorderLayout.NORTH);
 
-        MatchResultPanel resultPanel = new MatchResultPanel(service, this::reloadAllStoredItems);
+        // 관리자 권한 탭 선택 시 비밀번호 인증을 통과해야만 탭 전환 허용
+        tabbedPane.setModel(new DefaultSingleSelectionModel() {
+            @Override
+            public void setSelectedIndex(int index) {
+                if (index == ADMIN_TAB_INDEX && getSelectedIndex() != ADMIN_TAB_INDEX) {
+                    if (!authenticateAdmin()) {
+                        return;
+                    }
+                }
+                super.setSelectedIndex(index);
+            }
+        });
+
+        resultPanel = new MatchResultPanel(service, this::reloadAllStoredItems, false);
+        adminPanel = new MatchResultPanel(service, this::reloadAllStoredItems, true);
         SearchMatchPanel searchPanel = new SearchMatchPanel(service, results -> {
             resultPanel.updateResults(results);
+            adminPanel.updateResults(results);
             tabbedPane.setSelectedIndex(2);
         });
         ItemRegisterPanel registerPanel = new ItemRegisterPanel(service, this::reloadAllStoredItems);
@@ -43,10 +69,58 @@ public class MainFrame extends JFrame {
         tabbedPane.addTab("  습득물 등록  ", registerPanel);
         tabbedPane.addTab("  분실물 찾기  ", searchPanel);
         tabbedPane.addTab("  결과 · 회수 승인  ", resultPanel);
+        tabbedPane.addTab("  관리자 권한  ", adminPanel);
         tabbedPane.setSelectedIndex(1);   // 사용자가 가장 많이 쓰는 검색 화면부터
 
         reloadAllStoredItems();
         add(tabbedPane, BorderLayout.CENTER);
+    }
+
+    private static String getAdminPassword() {
+        String envPw = System.getenv("LF_ADMIN_PASSWORD");
+        return (envPw != null && !envPw.isBlank()) ? envPw.trim() : DEFAULT_ADMIN_PASSWORD;
+    }
+
+    /** 관리자 비밀번호 입력 대화상자를 띄우고 일치 여부를 반환한다. */
+    private boolean authenticateAdmin() {
+        JPasswordField passwordField = new JPasswordField(16);
+        passwordField.addAncestorListener(new AncestorListener() {
+            @Override
+            public void ancestorAdded(AncestorEvent event) {
+                SwingUtilities.invokeLater(passwordField::requestFocusInWindow);
+            }
+            @Override public void ancestorRemoved(AncestorEvent event) {}
+            @Override public void ancestorMoved(AncestorEvent event) {}
+        });
+
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.add(new JLabel("관리자 권한 탭에 접근하려면 비밀번호를 입력하세요."), BorderLayout.NORTH);
+        panel.add(passwordField, BorderLayout.CENTER);
+
+        int option = JOptionPane.showConfirmDialog(
+                this,
+                panel,
+                "관리자 인증",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (option != JOptionPane.OK_OPTION) {
+            return false;
+        }
+
+        String entered = new String(passwordField.getPassword());
+        if (getAdminPassword().equals(entered)) {
+            return true;
+        }
+
+        JOptionPane.showMessageDialog(
+                this,
+                "비밀번호가 일치하지 않습니다.",
+                "인증 실패",
+                JOptionPane.ERROR_MESSAGE
+        );
+        return false;
     }
 
     private JComponent buildHeader() {
@@ -91,10 +165,9 @@ public class MainFrame extends JFrame {
     }
 
     private void reloadAllStoredItems() {
-        Component comp = tabbedPane.getComponentAt(2);
-        if (comp instanceof MatchResultPanel panel) {
-            panel.updateResults(service.listAllMatchable());
-        }
+        List<MatchResult> allItems = service.listAllMatchable();
+        resultPanel.updateResults(allItems);
+        adminPanel.updateResults(allItems);
     }
 
     private void refreshModeLabel() {

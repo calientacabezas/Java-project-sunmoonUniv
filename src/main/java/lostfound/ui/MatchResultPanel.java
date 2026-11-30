@@ -16,8 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 3번 탭: 매칭 후보 목록(사진·점수 배지), 선택 물품 상세(큰 사진·규칙별 점수 막대), 관리자 회수 승인.
- * 비공개 특징은 목록·상세에 표시하지 않고 승인 확인 창에서만 관리자에게 보여 준다.
+ * 3번·4번 탭: 매칭 후보 목록(사진·점수 배지), 선택 물품 상세(큰 사진·규칙별 점수 막대), 관리자 회수 승인.
+ * allowApproval=false이면 승인 카드를 숨기고 상세 정보 영역을 하단까지 확장한다.
  */
 public class MatchResultPanel extends JPanel {
 
@@ -27,16 +27,17 @@ public class MatchResultPanel extends JPanel {
 
     private final LostFoundService service;
     private final Runnable onApprovalCompleted;
+    private final boolean allowApproval;
 
     private final DefaultTableModel tableModel;
     private final JTable resultTable;
     private final JLabel summaryLabel = Theme.muted("");
 
-    // 상세 영역
+    // 상세 영역 (긴 제목·배지·설명이 잘리지 않도록 자동 줄바꿈 컴포넌트 사용)
     private final JLabel photoLabel = new JLabel("", SwingConstants.CENTER);
-    private final JLabel nameLabel = new JLabel(" ");
-    private final JPanel chipRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-    private final JLabel publicDetailLabel = new JLabel(" ");
+    private final JTextArea nameArea = createWrapTextArea(Theme.TITLE, Theme.TEXT);
+    private final JPanel chipRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 4, 4));
+    private final JTextArea publicDetailArea = createWrapTextArea(Theme.SMALL, Theme.MUTED);
     private final JPanel scoreRows = new JPanel();
     private final JLabel reasonLabel = new JLabel(" ");
     private final JTextField verifierNoteField = new JTextField();
@@ -45,8 +46,13 @@ public class MatchResultPanel extends JPanel {
     private List<MatchResult> currentResults = new ArrayList<>();
 
     public MatchResultPanel(LostFoundService service, Runnable onApprovalCompleted) {
+        this(service, onApprovalCompleted, true);
+    }
+
+    public MatchResultPanel(LostFoundService service, Runnable onApprovalCompleted, boolean allowApproval) {
         this.service = service;
         this.onApprovalCompleted = onApprovalCompleted;
+        this.allowApproval = allowApproval;
 
         setLayout(new BorderLayout(16, 16));
         setBackground(Theme.BG);
@@ -181,12 +187,7 @@ public class MatchResultPanel extends JPanel {
 
         photoLabel.setPreferredSize(new Dimension(PHOTO, PHOTO));
         photoLabel.setVerticalAlignment(SwingConstants.TOP);
-        nameLabel.setFont(Theme.TITLE);
-        nameLabel.setForeground(Theme.TEXT);
         chipRow.setOpaque(false);
-        ((FlowLayout) chipRow.getLayout()).setHgap(4);
-        publicDetailLabel.setFont(Theme.SMALL);
-        publicDetailLabel.setForeground(Theme.MUTED);
         reasonLabel.setFont(Theme.SMALL);
         reasonLabel.setForeground(Theme.MUTED);
         scoreRows.setOpaque(false);
@@ -196,16 +197,22 @@ public class MatchResultPanel extends JPanel {
         JPanel info = new JPanel();
         info.setOpaque(false);
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-        info.add(left(nameLabel));
-        info.add(Box.createVerticalStrut(6));
+        info.add(left(nameArea));
+        info.add(Box.createVerticalStrut(4));
         info.add(left(chipRow));
-        info.add(Box.createVerticalStrut(6));
-        info.add(left(publicDetailLabel));
-        JPanel top = new JPanel(new BorderLayout(12, 0));
+        info.add(Box.createVerticalStrut(4));
+        info.add(left(publicDetailArea));
+
+        // 내용 길이에 맞춰 높이가 유동적으로 늘어나도록 설정
+        JPanel top = new JPanel(new BorderLayout(12, 0)) {
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
         top.setOpaque(false);
         top.add(photoLabel, BorderLayout.WEST);
         top.add(info, BorderLayout.CENTER);
-        top.setMaximumSize(new Dimension(Integer.MAX_VALUE, PHOTO + 10));
 
         detail.add(left(top));
         detail.add(Box.createVerticalStrut(16));
@@ -214,7 +221,8 @@ public class MatchResultPanel extends JPanel {
         detail.add(left(scoreRows));
         detail.add(Box.createVerticalStrut(6));
         detail.add(left(reasonLabel));
-        // 내용이 길면 카드 안에서 스크롤 (창이 작아도 점수 근거가 잘리지 않게)
+
+        // 내용이 길면 카드 안에서 스크롤
         JScrollPane detailScroll = new JScrollPane(detail,
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         detailScroll.setBorder(BorderFactory.createEmptyBorder());
@@ -223,27 +231,112 @@ public class MatchResultPanel extends JPanel {
         detailScroll.getVerticalScrollBar().setUnitIncrement(16);
         JPanel detailCard = Theme.card(null, detailScroll);
 
-        // 승인 카드
-        JPanel approval = new JPanel(new GridBagLayout());
-        approval.setOpaque(false);
-        GridBagConstraints g = new GridBagConstraints();
-        g.gridx = 0; g.fill = GridBagConstraints.HORIZONTAL; g.weightx = 1; g.insets = new Insets(0, 0, 8, 0);
-        JLabel lock = new JLabel(SECRET_HIDDEN_TEXT);
-        lock.setFont(Theme.SMALL);
-        lock.setForeground(Theme.DANGER);
-        g.gridy = 0; approval.add(lock, g);
-        verifierNoteField.putClientProperty("JTextField.placeholderText", "소유자가 말한 특징 (예: 강아지 스티커)");
-        g.gridy = 1; approval.add(verifierNoteField, g);
-        approveBtn.addActionListener(e -> handleApprove());
-        g.gridy = 2; g.insets = new Insets(4, 0, 0, 0); approval.add(approveBtn, g);
-        JPanel approvalCard = Theme.card("관리자 회수 승인", approval);
-
         JPanel column = new JPanel(new BorderLayout(0, 16));
         column.setOpaque(false);
         column.setPreferredSize(new Dimension(400, 0));
         column.add(detailCard, BorderLayout.CENTER);
-        column.add(approvalCard, BorderLayout.SOUTH);
+
+        // 관리자 권한 탭에서만 하단 승인 카드를 표시하고, 일반 결과 탭에서는 상세 카드가 끝까지 확장됨
+        if (allowApproval) {
+            JPanel approval = new JPanel(new GridBagLayout());
+            approval.setOpaque(false);
+            GridBagConstraints g = new GridBagConstraints();
+            g.gridx = 0; g.fill = GridBagConstraints.HORIZONTAL; g.weightx = 1; g.insets = new Insets(0, 0, 8, 0);
+            JLabel lock = new JLabel(SECRET_HIDDEN_TEXT);
+            lock.setFont(Theme.SMALL);
+            lock.setForeground(Theme.DANGER);
+            g.gridy = 0; approval.add(lock, g);
+            verifierNoteField.putClientProperty("JTextField.placeholderText", "소유자가 말한 특징 (예: 강아지 스티커)");
+            g.gridy = 1; approval.add(verifierNoteField, g);
+            approveBtn.addActionListener(e -> handleApprove());
+            g.gridy = 2; g.insets = new Insets(4, 0, 0, 0); approval.add(approveBtn, g);
+            JPanel approvalCard = Theme.card("관리자 회수 승인", approval);
+            column.add(approvalCard, BorderLayout.SOUTH);
+        }
+
         return column;
+    }
+
+    /** 자동 줄바꿈이 적용되고 BoxLayout에서 높이를 정확히 잡는 읽기 전용 텍스트 영역. */
+    private static JTextArea createWrapTextArea(Font font, Color fg) {
+        JTextArea area = new JTextArea() {
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
+        area.setFont(font);
+        area.setForeground(fg);
+        area.setOpaque(false);
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setBorder(BorderFactory.createEmptyBorder());
+        return area;
+    }
+
+    /** 폭에 맞춰 줄바꿈될 때 실제 세로 높이를 정확히 계산하는 FlowLayout. */
+    private static final class WrapFlowLayout extends FlowLayout {
+        WrapFlowLayout(int align, int hgap, int vgap) {
+            super(align, hgap, vgap);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container target) {
+            return layoutSize(target, true);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container target) {
+            Dimension minimum = layoutSize(target, false);
+            minimum.width -= (getHgap() + 1);
+            return minimum;
+        }
+
+        private Dimension layoutSize(Container target, boolean preferred) {
+            synchronized (target.getTreeLock()) {
+                int targetWidth = target.getWidth();
+                Container container = target;
+                while (container.getWidth() == 0 && container.getParent() != null) {
+                    container = container.getParent();
+                }
+                if (targetWidth == 0) {
+                    targetWidth = container.getWidth();
+                }
+                if (targetWidth <= 0) {
+                    targetWidth = 210;
+                }
+
+                Insets insets = target.getInsets();
+                int maxWidth = targetWidth - (insets.left + insets.right + getHgap() * 2);
+                Dimension dim = new Dimension(0, 0);
+                int rowWidth = 0;
+                int rowHeight = 0;
+
+                for (int i = 0; i < target.getComponentCount(); i++) {
+                    Component m = target.getComponent(i);
+                    if (!m.isVisible()) continue;
+                    Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                    if (rowWidth + d.width > maxWidth && rowWidth > 0) {
+                        dim.width = Math.max(dim.width, rowWidth);
+                        dim.height += rowHeight + getVgap();
+                        rowWidth = 0;
+                        rowHeight = 0;
+                    }
+                    if (rowWidth != 0) {
+                        rowWidth += getHgap();
+                    }
+                    rowWidth += d.width;
+                    rowHeight = Math.max(rowHeight, d.height);
+                }
+                dim.width = Math.max(dim.width, rowWidth);
+                dim.height += rowHeight;
+                dim.width += insets.left + insets.right + getHgap() * 2;
+                dim.height += insets.top + insets.bottom + getVgap() * 2;
+                return dim;
+            }
+        }
     }
 
     /** 스크롤 창의 폭에 맞춰 늘어나고 줄어드는 패널 (가로로 잘리지 않게). */
@@ -293,15 +386,14 @@ public class MatchResultPanel extends JPanel {
     private void clearDetail() {
         photoLabel.setIcon(null);
         photoLabel.setText("선택 없음");
-        nameLabel.setText(" ");
+        nameArea.setText(" ");
         chipRow.removeAll();
-        publicDetailLabel.setText(" ");
+        publicDetailArea.setText(" ");
         scoreRows.removeAll();
         reasonLabel.setText(" ");
         revalidate();
         repaint();
     }
-
 
     private void refreshSelectionDetail() {
         int idx = resultTable.getSelectedRow();
@@ -314,13 +406,15 @@ public class MatchResultPanel extends JPanel {
         photoLabel.setText(null);
         photoLabel.setIcon(big != null ? big : Images.placeholder(item, PHOTO, PHOTO));
 
-        nameLabel.setText(item.getTitle());
+        nameArea.setText(item.getTitle());
         chipRow.removeAll();
         chipRow.add(Theme.chip(item.getCategory().label(), Theme.PRIMARY_SOFT, Theme.PRIMARY_DARK));
         chipRow.add(Theme.chip(item.getColor().label(), Theme.NEUTRAL_SOFT, Theme.TEXT));
         chipRow.add(Theme.chip(item.getBuilding().label() + " " + floorText(item.getFloor()), Theme.NEUTRAL_SOFT, Theme.TEXT));
-        publicDetailLabel.setText(html(esc(item.getFoundDate() + " 습득 · " + item.specificSummary())
-                + (item.getPublicDetail().isBlank() ? "" : "<br>" + esc(item.getPublicDetail())), 170));
+
+        String detailText = item.getFoundDate() + " 습득 · " + item.specificSummary()
+                + (item.getPublicDetail().isBlank() ? "" : "\n" + item.getPublicDetail());
+        publicDetailArea.setText(detailText);
 
         scoreRows.removeAll();
         if (r.details().isEmpty()) {
@@ -354,8 +448,18 @@ public class MatchResultPanel extends JPanel {
             reasonLabel.setText(html("최종 " + r.finalScore() + "점 (규칙 " + r.ruleScore() + "점" + semantic + ")<br>"
                     + esc(r.reason()), 290));
         }
+
+        // 줄바꿈 높이가 즉시 반영되도록 레이아웃 재계산
+        chipRow.revalidate();
+        infoRevalidate(nameArea, publicDetailArea);
         revalidate();
         repaint();
+    }
+
+    private static void infoRevalidate(JComponent... comps) {
+        for (JComponent c : comps) {
+            c.revalidate();
+        }
     }
 
     private void handleApprove() {
