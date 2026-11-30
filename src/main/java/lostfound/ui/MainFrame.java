@@ -68,7 +68,7 @@ public class MainFrame extends JFrame {
         tabbedPane.setBackground(Theme.BG);
         tabbedPane.addTab("  습득물 등록  ", registerPanel);
         tabbedPane.addTab("  분실물 찾기  ", searchPanel);
-        tabbedPane.addTab("  결과 · 회수 승인  ", resultPanel);
+        tabbedPane.addTab("  찾은 결과  ", resultPanel);   // 승인은 관리자 권한 탭에서만
         tabbedPane.addTab("  관리자 권한  ", adminPanel);
         tabbedPane.setSelectedIndex(1);   // 사용자가 가장 많이 쓰는 검색 화면부터
 
