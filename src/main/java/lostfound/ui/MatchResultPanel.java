@@ -24,6 +24,8 @@ public class MatchResultPanel extends JPanel {
     private static final int THUMB = 52;
     private static final int PHOTO = 120;
     private static final String SECRET_HIDDEN_TEXT = "비공개 · 승인 버튼을 누르면 관리자 확인 창에만 표시됩니다";
+    /** 수령 안내에 표시할 보관 장소 이름. 실제 운영 부서가 정해지면 이 값만 바꾼다. */
+    static final String PICKUP_PLACE = "교내 분실물 보관처";
 
     private final LostFoundService service;
     private final Runnable onApprovalCompleted;
@@ -41,6 +43,8 @@ public class MatchResultPanel extends JPanel {
     private final JPanel scoreRows = new JPanel();
     private final JLabel reasonLabel = new JLabel(" ");
     private final JTextField verifierNoteField = new JTextField();
+    // 수령 안내 (일반 결과 탭에서만 표시)
+    private final JTextArea pickupNoticeArea = createWrapTextArea(Theme.SMALL, Theme.TEXT);
     private final Theme.RoundButton approveBtn = Theme.successButton("소유자 확인 후 반환 승인");
 
     private List<MatchResult> currentResults = new ArrayList<>();
@@ -252,9 +256,48 @@ public class MatchResultPanel extends JPanel {
             g.gridy = 2; g.insets = new Insets(4, 0, 0, 0); approval.add(approveBtn, g);
             JPanel approvalCard = Theme.card("관리자 회수 승인", approval);
             column.add(approvalCard, BorderLayout.SOUTH);
+        } else {
+            // 일반 결과 탭: 선택한 물건의 수령 안내 (경찰청 LOST112 습득물 상세내용 형식 참고)
+            JTextArea tip = createWrapTextArea(Theme.SMALL, Theme.PRIMARY);
+            tip.setText("※ 창구에서 위의 관리 번호를 말하면 빨리 찾을 수 있어요. 관리자가 물건의 숨은 특징"
+                    + "(스티커, 안에 든 물건 등)을 여쭤보니 기억해 오세요.");
+            JPanel pickup = new JPanel();
+            pickup.setOpaque(false);
+            pickup.setLayout(new BoxLayout(pickup, BoxLayout.Y_AXIS));
+            pickup.add(left(pickupNoticeArea));
+            pickup.add(Box.createVerticalStrut(10));
+            pickup.add(left(tip));
+            pickupNoticeArea.setText("목록에서 물건을 선택하면 수령 방법이 표시됩니다.");
+            column.add(Theme.card("찾으러 가기 전에", pickup), BorderLayout.SOUTH);
         }
 
         return column;
+    }
+
+    /**
+     * 선택한 물건의 수령 안내 문구. 공개 정보만 쓰고 비공개 특징(secret)은 절대 넣지 않는다.
+     */
+    static String pickupNotice(Item item) {
+        return PICKUP_PLACE + "에서는 [" + item.getFoundDate() + "] ["
+                + item.getCategory().label() + "/" + item.getTitle() + "(" + item.getColor().label() + ")]"
+                + "을(를) 습득해 보관하고 있습니다. 분실하신 분은 학생증 등 본인을 확인할 수 있는 신분증을 "
+                + "지참하여 보관처에 방문해 수령하시기 바랍니다.";
+    }
+
+    /**
+     * 상세 영역의 공개 정보를 항목별로 한 줄씩 만든다.
+     * 종류별 요약("브랜드: 삼성 / 모델: 버즈2 프로")은 " / " 기준으로 나눠 각각 한 줄로 보여 준다.
+     */
+    static String detailLines(Item item) {
+        StringBuilder sb = new StringBuilder("습득일: ").append(item.getFoundDate());
+        for (String part : item.specificSummary().split(" / ")) {
+            if (!part.isBlank()) sb.append('\n').append(part.trim());
+        }
+        if (item.getPublicDetail() != null && !item.getPublicDetail().isBlank()) {
+            sb.append("\n특이사항: ").append(item.getPublicDetail().trim());
+        }
+        sb.append("\n관리 번호: ").append(item.getId());
+        return sb.toString();
     }
 
     /** 자동 줄바꿈이 적용되고 BoxLayout에서 높이를 정확히 잡는 읽기 전용 텍스트 영역. */
@@ -391,6 +434,7 @@ public class MatchResultPanel extends JPanel {
         publicDetailArea.setText(" ");
         scoreRows.removeAll();
         reasonLabel.setText(" ");
+        pickupNoticeArea.setText("목록에서 물건을 선택하면 수령 방법이 표시됩니다.");
         revalidate();
         repaint();
     }
@@ -412,9 +456,8 @@ public class MatchResultPanel extends JPanel {
         chipRow.add(Theme.chip(item.getColor().label(), Theme.NEUTRAL_SOFT, Theme.TEXT));
         chipRow.add(Theme.chip(item.getBuilding().label() + " " + floorText(item.getFloor()), Theme.NEUTRAL_SOFT, Theme.TEXT));
 
-        String detailText = item.getFoundDate() + " 습득 · " + item.specificSummary()
-                + (item.getPublicDetail().isBlank() ? "" : "\n" + item.getPublicDetail());
-        publicDetailArea.setText(detailText);
+        publicDetailArea.setText(detailLines(item));
+        pickupNoticeArea.setText(pickupNotice(item));
 
         scoreRows.removeAll();
         if (r.details().isEmpty()) {
