@@ -259,8 +259,8 @@ public class MatchResultPanel extends JPanel {
         } else {
             // 일반 결과 탭: 선택한 물건의 수령 안내 (경찰청 LOST112 습득물 상세내용 형식 참고)
             JTextArea tip = createWrapTextArea(Theme.SMALL, Theme.PRIMARY);
-            tip.setText("※ 방문하면 관리자가 물건의 숨은 특징(스티커, 안에 든 물건 등)을 여쭤봅니다. "
-                    + "기억해 오시면 빨리 돌려받을 수 있어요.");
+            tip.setText("※ 창구에서 위의 관리 번호를 말하면 빨리 찾을 수 있어요. 관리자가 물건의 숨은 특징"
+                    + "(스티커, 안에 든 물건 등)을 여쭤보니 기억해 오세요.");
             JPanel pickup = new JPanel();
             pickup.setOpaque(false);
             pickup.setLayout(new BoxLayout(pickup, BoxLayout.Y_AXIS));
@@ -278,15 +278,26 @@ public class MatchResultPanel extends JPanel {
      * 선택한 물건의 수령 안내 문구. 공개 정보만 쓰고 비공개 특징(secret)은 절대 넣지 않는다.
      */
     static String pickupNotice(Item item) {
-        String special = item.getPublicDetail() == null || item.getPublicDetail().isBlank()
-                ? "없음" : item.getPublicDetail().trim();
         return PICKUP_PLACE + "에서는 [" + item.getFoundDate() + "] ["
                 + item.getCategory().label() + "/" + item.getTitle() + "(" + item.getColor().label() + ")]"
                 + "을(를) 습득해 보관하고 있습니다. 분실하신 분은 학생증 등 본인을 확인할 수 있는 신분증을 "
-                + "지참하여 보관처에 방문해 수령하시기 바랍니다.\n\n"
-                + "습득 장소: " + item.getBuilding().label() + " " + floorText(item.getFloor()) + "\n"
-                + "관리 번호: " + item.getId() + "\n"
-                + "특이사항: " + special;
+                + "지참하여 보관처에 방문해 수령하시기 바랍니다.";
+    }
+
+    /**
+     * 상세 영역의 공개 정보를 항목별로 한 줄씩 만든다.
+     * 종류별 요약("브랜드: 삼성 / 모델: 버즈2 프로")은 " / " 기준으로 나눠 각각 한 줄로 보여 준다.
+     */
+    static String detailLines(Item item) {
+        StringBuilder sb = new StringBuilder("습득일: ").append(item.getFoundDate());
+        for (String part : item.specificSummary().split(" / ")) {
+            if (!part.isBlank()) sb.append('\n').append(part.trim());
+        }
+        if (item.getPublicDetail() != null && !item.getPublicDetail().isBlank()) {
+            sb.append("\n특이사항: ").append(item.getPublicDetail().trim());
+        }
+        sb.append("\n관리 번호: ").append(item.getId());
+        return sb.toString();
     }
 
     /** 자동 줄바꿈이 적용되고 BoxLayout에서 높이를 정확히 잡는 읽기 전용 텍스트 영역. */
@@ -445,9 +456,7 @@ public class MatchResultPanel extends JPanel {
         chipRow.add(Theme.chip(item.getColor().label(), Theme.NEUTRAL_SOFT, Theme.TEXT));
         chipRow.add(Theme.chip(item.getBuilding().label() + " " + floorText(item.getFloor()), Theme.NEUTRAL_SOFT, Theme.TEXT));
 
-        String detailText = item.getFoundDate() + " 습득 · " + item.specificSummary()
-                + (item.getPublicDetail().isBlank() ? "" : "\n" + item.getPublicDetail());
-        publicDetailArea.setText(detailText);
+        publicDetailArea.setText(detailLines(item));
         pickupNoticeArea.setText(pickupNotice(item));
 
         scoreRows.removeAll();
