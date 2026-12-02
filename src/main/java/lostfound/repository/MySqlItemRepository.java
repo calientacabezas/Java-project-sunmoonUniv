@@ -14,48 +14,43 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * MySQL 저장소 (JDBC). 수업에서 실습한 DriverManager + PreparedStatement 방식을 그대로 쓴다.
- *
- * <ul>
- *   <li>접속 정보는 환경변수 LF_DB_URL, LF_DB_USER, LF_DB_PASSWORD로만 받는다 (코드·저장소에 비밀번호 없음).</li>
- *   <li>처음 연결할 때 found_items 테이블이 없으면 만든다 (docs/db/schema.sql과 같은 구조).</li>
- *   <li>모든 값은 PreparedStatement의 ?로 넣어 SQL 인젝션을 막는다.</li>
- *   <li>DB 오류는 LostFoundException으로 바꿔 던진다. 시작 시 연결 실패는 RepositoryFactory가 파일 저장으로 대체한다.</li>
- * </ul>
+ * MySQL 저장소 (JDBC).
  */
 public class MySqlItemRepository implements ItemRepository {
 
     static final String CREATE_TABLE = """
             CREATE TABLE IF NOT EXISTS found_items (
-                id            VARCHAR(20)  NOT NULL PRIMARY KEY,
-                item_type     VARCHAR(20)  NOT NULL,
-                color         VARCHAR(200) NOT NULL,   -- 여러 색이면 쉼표로 (BLACK,WHITE)
-                found_date    DATE         NOT NULL,
-                building      VARCHAR(30)  NOT NULL,
-                floor_no      INT          NOT NULL,
-                title         VARCHAR(100) NOT NULL,
-                attr1         VARCHAR(100) NOT NULL DEFAULT '',
-                attr2         VARCHAR(100) NOT NULL DEFAULT '',
-                public_detail VARCHAR(500) NOT NULL DEFAULT '',
-                secret_detail VARCHAR(500) NOT NULL DEFAULT '',
-                photo_path    VARCHAR(300) NOT NULL DEFAULT '',
-                status        VARCHAR(20)  NOT NULL,
-                updated_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                id               VARCHAR(20)  NOT NULL PRIMARY KEY,
+                item_type        VARCHAR(20)  NOT NULL,
+                color            VARCHAR(200) NOT NULL,   -- 여러 색이면 쉼표로 (BLACK,WHITE)
+                found_date       DATE         NOT NULL,
+                building         VARCHAR(30)  NOT NULL,
+                floor_no         INT          NOT NULL,
+                title            VARCHAR(100) NOT NULL,
+                attr1            VARCHAR(100) NOT NULL DEFAULT '',
+                attr2            VARCHAR(100) NOT NULL DEFAULT '',
+                public_detail    VARCHAR(500) NOT NULL DEFAULT '',
+                secret_detail    VARCHAR(500) NOT NULL DEFAULT '',
+                photo_path       VARCHAR(300) NOT NULL DEFAULT '',
+                status           VARCHAR(20)  NOT NULL,
+                storage_location VARCHAR(50)  NOT NULL DEFAULT 'MAIN_HALL_116',
+                updated_at       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) DEFAULT CHARSET = utf8mb4""";
 
     /** 예전 테이블(color VARCHAR(20))이 있으면 여러 색을 담을 수 있게 넓힌다. 여러 번 실행해도 안전. */
     static final String WIDEN_COLOR = "ALTER TABLE found_items MODIFY color VARCHAR(200) NOT NULL";
 
     static final String COLUMNS = "id, item_type, color, found_date, building, floor_no, title, "
-            + "attr1, attr2, public_detail, secret_detail, photo_path, status";
+            + "attr1, attr2, public_detail, secret_detail, photo_path, status, storage_location";
 
     static final String UPSERT = "INSERT INTO found_items (" + COLUMNS + ") "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             + "ON DUPLICATE KEY UPDATE item_type = VALUES(item_type), color = VALUES(color), "
             + "found_date = VALUES(found_date), building = VALUES(building), floor_no = VALUES(floor_no), "
             + "title = VALUES(title), attr1 = VALUES(attr1), attr2 = VALUES(attr2), "
             + "public_detail = VALUES(public_detail), secret_detail = VALUES(secret_detail), "
-            + "photo_path = VALUES(photo_path), status = VALUES(status)";
+            + "photo_path = VALUES(photo_path), status = VALUES(status), "
+            + "storage_location = VALUES(storage_location)";
 
     static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM found_items ORDER BY id";
     static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM found_items WHERE id = ?";
@@ -72,8 +67,18 @@ public class MySqlItemRepository implements ItemRepository {
         try (Connection conn = connect(); Statement st = conn.createStatement()) {
             st.execute(CREATE_TABLE);
             st.execute(WIDEN_COLOR);
+            ensureStorageLocationColumn(st);
         } catch (SQLException e) {
             throw new LostFoundException("MySQL에 연결하지 못했습니다: " + e.getMessage(), e);
+        }
+    }
+
+    /** 기존 테이블에 storage_location 컬럼이 없으면 추가한다. */
+    private static void ensureStorageLocationColumn(Statement st) {
+        try {
+            st.execute("ALTER TABLE found_items ADD COLUMN storage_location VARCHAR(50) NOT NULL DEFAULT 'MAIN_HALL_116'");
+        } catch (SQLException ignored) {
+            // 이미 컬럼이 존재하면 무시
         }
     }
 
@@ -140,7 +145,8 @@ public class MySqlItemRepository implements ItemRepository {
                 rs.getDate("found_date").toLocalDate().toString(), rs.getString("building"),
                 String.valueOf(rs.getInt("floor_no")), rs.getString("title"),
                 rs.getString("attr1"), rs.getString("attr2"), rs.getString("public_detail"),
-                rs.getString("secret_detail"), rs.getString("photo_path"), rs.getString("status")
+                rs.getString("secret_detail"), rs.getString("photo_path"), rs.getString("status"),
+                rs.getString("storage_location")
         });
     }
 }

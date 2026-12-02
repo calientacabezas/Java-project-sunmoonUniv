@@ -20,6 +20,7 @@ public abstract class Item {
     protected final String publicDetail;
     protected final String secret;
     protected ItemStatus status = ItemStatus.STORED;
+    protected StorageLocation storageLocation = StorageLocation.MAIN_HALL_116;
     /** 습득물 사진 파일 경로 (data/photos 아래 상대 경로). 없으면 null. */
     protected String photoPath;
     /** 대표 색(color) 말고 더 있는 색. 줄무늬 후드티(검정+흰색)처럼 물건 자체가 여러 색일 때만 쓴다. */
@@ -117,6 +118,14 @@ public abstract class Item {
         this.photoPath = (photoPath == null || photoPath.isBlank()) ? null : photoPath;
     }
     public ItemStatus getStatus() { return status; }
+
+    public StorageLocation getStorageLocation() {
+        return storageLocation == null ? StorageLocation.MAIN_HALL_116 : storageLocation;
+    }
+
+    public void setStorageLocation(StorageLocation storageLocation) {
+        this.storageLocation = (storageLocation == null) ? StorageLocation.MAIN_HALL_116 : storageLocation;
+    }
 
     /** 대표 색 다음에 더 있는 색을 정한다. 대표 색·모름·중복은 빼고 저장한다. */
     public void setMoreColors(java.util.List<ItemColor> more) {

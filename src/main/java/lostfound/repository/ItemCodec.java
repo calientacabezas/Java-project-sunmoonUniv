@@ -7,6 +7,7 @@ import lostfound.domain.GeneralItem;
 import lostfound.domain.Item;
 import lostfound.domain.ItemColor;
 import lostfound.domain.ItemStatus;
+import lostfound.domain.StorageLocation;
 import lostfound.domain.WalletCardItem;
 
 import java.time.LocalDate;
@@ -16,21 +17,17 @@ import java.time.LocalDate;
  * 하위 클래스마다 다른 고유 속성은 attr1·attr2 두 칸으로 맞춘다.
  *
  * <pre>
- * 필드 순서: id, type, color, foundDate, building, floor, title, attr1, attr2, publicDetail, secret, photo, status
- *   ELECTRONICS  attr1=브랜드     attr2=모델명
- *   WALLET_CARD  attr1=지갑 형태  attr2=신분증 포함 여부(Y/N)
- *   BAG_CLOTHING attr1=세부 종류  attr2=브랜드·소재
- *   GENERAL      attr1=품목 구분  attr2=(비움)
+ * 필드 순서: id, type, color, foundDate, building, floor, title, attr1, attr2, publicDetail, secret, photo, status, storageLocation
  * </pre>
  */
 public final class ItemCodec {
 
-    public static final int REQUIRED_FIELDS = 11;   // photo, status는 선택
-    public static final int ALL_FIELDS = 13;
+    public static final int REQUIRED_FIELDS = 11;   // photo, status, storageLocation은 선택
+    public static final int ALL_FIELDS = 14;
 
     private ItemCodec() {}
 
-    /** 저장할 13개 필드. 값이 없으면 빈 문자열. */
+    /** 저장할 14개 필드. 값이 없으면 빈 문자열. */
     public static String[] fields(Item item) {
         String type;
         String attr1;
@@ -50,11 +47,11 @@ public final class ItemCodec {
                 item.getId(), type, colorField(item), item.getFoundDate().toString(),
                 item.getBuilding().name(), String.valueOf(item.getFloor()), nz(item.getTitle()),
                 nz(attr1), nz(attr2), nz(item.getPublicDetail()), nz(item.getSecret()),
-                nz(item.getPhotoPath()), item.getStatus().name()
+                nz(item.getPhotoPath()), item.getStatus().name(), item.getStorageLocation().name()
         };
     }
 
-    /** 필드 11~13개로 Item을 만든다. 형식이 틀리면 IllegalArgumentException. */
+    /** 필드 11~14개로 Item을 만든다. 형식이 틀리면 IllegalArgumentException. */
     public static Item fromFields(String[] raw) {
         if (raw.length < REQUIRED_FIELDS || raw.length > ALL_FIELDS) {
             throw new IllegalArgumentException("항목 수 " + raw.length + "개 (필요: "
@@ -93,6 +90,7 @@ public final class ItemCodec {
         }
         if (f.length > 11) item.setPhotoPath(f[11]);
         if (f.length > 12 && !f[12].isEmpty()) item.setStatus(ItemStatus.valueOf(f[12]));
+        if (f.length > 13 && !f[13].isEmpty()) item.setStorageLocation(StorageLocation.fromString(f[13]));
         return item;
     }
 

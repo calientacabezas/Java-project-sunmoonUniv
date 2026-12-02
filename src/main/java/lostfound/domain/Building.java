@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 선문대학교 교내 건물 코드 및 인접 건물 관계.
+ * 선문대학교 교내 건물·주요 위치 코드 및 인접 관계.
  * 건물 점수 규칙에서 같은 건물·인접 건물 판단에 사용한다.
  */
 public enum Building {
@@ -24,22 +24,28 @@ public enum Building {
     ORANGE_CAFETERIA("오렌지식당"),
     DORMITORY("기숙사"),
     HEALTH_MEDICAL("보건의료관(평생교육원)"),
+    SHUTTLE_BUS_STOP("셔틀버스정류장"),
+    EAST_GATE("동문"),
+    WEST_GATE("서문"),
     UNKNOWN("모름");
 
     private static final Map<Building, Set<Building>> ADJACENT_MAP = Map.ofEntries(
-            Map.entry(ENGINEERING, EnumSet.of(INDUSTRY_ACADEMY, NATURAL_SCIENCE, LIBRARY)),
-            Map.entry(INDUSTRY_ACADEMY, EnumSet.of(ENGINEERING, NATURAL_SCIENCE)),
+            Map.entry(ENGINEERING, EnumSet.of(INDUSTRY_ACADEMY, NATURAL_SCIENCE, LIBRARY, SHUTTLE_BUS_STOP, WEST_GATE)),
+            Map.entry(INDUSTRY_ACADEMY, EnumSet.of(ENGINEERING, NATURAL_SCIENCE, SHUTTLE_BUS_STOP)),
             Map.entry(NATURAL_SCIENCE, EnumSet.of(ENGINEERING, INDUSTRY_ACADEMY, LIBRARY, MAIN_HALL)),
             Map.entry(LIBRARY, EnumSet.of(ENGINEERING, NATURAL_SCIENCE, MAIN_HALL, WONHWA)),
             Map.entry(MAIN_HALL, EnumSet.of(LIBRARY, NATURAL_SCIENCE, WONHWA, HUMANITIES)),
             Map.entry(WONHWA, EnumSet.of(MAIN_HALL, LIBRARY, HUMANITIES, STUDENT_HALL)),
             Map.entry(HUMANITIES, EnumSet.of(MAIN_HALL, WONHWA, HEALTH_MEDICAL)),
-            Map.entry(STUDENT_HALL, EnumSet.of(WONHWA, ORANGE_CAFETERIA, GYMNASIUM, SPORTS_SCIENCE)),
+            Map.entry(STUDENT_HALL, EnumSet.of(WONHWA, ORANGE_CAFETERIA, GYMNASIUM, SPORTS_SCIENCE, EAST_GATE)),
             Map.entry(ORANGE_CAFETERIA, EnumSet.of(STUDENT_HALL, DORMITORY, GYMNASIUM)),
-            Map.entry(SPORTS_SCIENCE, EnumSet.of(STUDENT_HALL, GYMNASIUM)),
+            Map.entry(SPORTS_SCIENCE, EnumSet.of(STUDENT_HALL, GYMNASIUM, SHUTTLE_BUS_STOP, WEST_GATE)),
             Map.entry(GYMNASIUM, EnumSet.of(STUDENT_HALL, SPORTS_SCIENCE, ORANGE_CAFETERIA)),
             Map.entry(DORMITORY, EnumSet.of(ORANGE_CAFETERIA, HEALTH_MEDICAL)),
-            Map.entry(HEALTH_MEDICAL, EnumSet.of(HUMANITIES, DORMITORY))
+            Map.entry(HEALTH_MEDICAL, EnumSet.of(HUMANITIES, DORMITORY, EAST_GATE)),
+            Map.entry(SHUTTLE_BUS_STOP, EnumSet.of(WEST_GATE, ENGINEERING, SPORTS_SCIENCE, INDUSTRY_ACADEMY)),
+            Map.entry(EAST_GATE, EnumSet.of(HEALTH_MEDICAL, STUDENT_HALL)),
+            Map.entry(WEST_GATE, EnumSet.of(SHUTTLE_BUS_STOP, SPORTS_SCIENCE, ENGINEERING))
     );
 
     private final String label;
@@ -61,7 +67,7 @@ public enum Building {
 
     /**
      * 확인된 건물별 층 범위 {가장 낮은 층, 가장 높은 층} (지하 1층 = -1). 출처는 docs/DATA_TABLES.md.
-     * 교내 건물 13곳 모두 확인됨 (2026-12-02).
+     * 교내 건물 13곳 + 주요 위치 3곳(지상 1층).
      */
     private static final Map<Building, int[]> FLOOR_RANGE = Map.ofEntries(
             Map.entry(MAIN_HALL, new int[]{-1, 12}),
@@ -76,7 +82,10 @@ public enum Building {
             Map.entry(INDUSTRY_ACADEMY, new int[]{1, 4}),
             Map.entry(GYMNASIUM, new int[]{1, 3}),
             Map.entry(ORANGE_CAFETERIA, new int[]{1, 1}),   // 단층 건물
-            Map.entry(DORMITORY, new int[]{1, 14})          // 성화학숙 101~108동 중 가장 높은 104동이 14층
+            Map.entry(DORMITORY, new int[]{1, 14}),         // 성화학숙 101~108동 중 가장 높은 104동이 14층
+            Map.entry(SHUTTLE_BUS_STOP, new int[]{1, 1}),
+            Map.entry(EAST_GATE, new int[]{1, 1}),
+            Map.entry(WEST_GATE, new int[]{1, 1})
     );
 
     /** 이 건물의 가장 낮은 층 (지하 1층이면 -1). */
