@@ -27,6 +27,24 @@ final class FloorChoices {
         refresh(buildingBox, floorBox, allowUnknown);
     }
 
+    /** 여러 건물을 고를 수 있는 화면용: 고른 건물들의 층을 모두 합친 범위를 보여 준다. */
+    static void bind(MultiChoiceCombo<Building> buildingChoice, JComboBox<Integer> floorBox, boolean allowUnknown) {
+        floorBox.setRenderer((list, val, idx, sel, focus) -> new DefaultListCellRenderer()
+                .getListCellRendererComponent(list, val == null ? "" : text(val), idx, sel, focus));
+        Runnable refresh = () -> fill(floorBox, Building.floorOptionsFor(buildingChoice.getSelected()), allowUnknown);
+        buildingChoice.addChangeListener(refresh);
+        refresh.run();
+    }
+
+    private static void fill(JComboBox<Integer> floorBox, java.util.List<Integer> floors, boolean allowUnknown) {
+        Integer previous = (Integer) floorBox.getSelectedItem();
+        DefaultComboBoxModel<Integer> model = new DefaultComboBoxModel<>();
+        if (allowUnknown) model.addElement(UNKNOWN);
+        for (int f : floors) model.addElement(f);
+        floorBox.setModel(model);
+        select(floorBox, previous);
+    }
+
     /** 층을 고른다. 그 건물에 없는 층이면 "모름"(또는 첫 층)으로 둔다. */
     static void select(JComboBox<Integer> floorBox, Integer floor) {
         DefaultComboBoxModel<Integer> model = (DefaultComboBoxModel<Integer>) floorBox.getModel();
@@ -40,13 +58,7 @@ final class FloorChoices {
 
     private static void refresh(JComboBox<Building> buildingBox, JComboBox<Integer> floorBox, boolean allowUnknown) {
         Building b = (Building) buildingBox.getSelectedItem();
-        if (b == null) b = Building.UNKNOWN;
-        Integer previous = (Integer) floorBox.getSelectedItem();
-        DefaultComboBoxModel<Integer> model = new DefaultComboBoxModel<>();
-        if (allowUnknown) model.addElement(UNKNOWN);
-        for (int f : b.floorOptions()) model.addElement(f);
-        floorBox.setModel(model);
-        select(floorBox, previous);
+        fill(floorBox, (b == null ? Building.UNKNOWN : b).floorOptions(), allowUnknown);
     }
 
     static String text(int floor) {

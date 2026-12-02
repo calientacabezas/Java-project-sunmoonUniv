@@ -22,8 +22,11 @@ import java.time.format.DateTimeParseException;
 public class AlertRequestDialog extends JDialog {
 
     private final JComboBox<Category> categoryBox = new JComboBox<>(Category.values());
-    private final JComboBox<ItemColor> colorBox = new JComboBox<>(ItemColor.values());
-    private final JComboBox<Building> buildingBox = new JComboBox<>(Building.values());
+    // 색상·건물은 여러 개 고를 수 있다 ("검정·흰색 줄무늬", "공학관과 본관 사이")
+    private final MultiChoiceCombo<ItemColor> colorBox = new MultiChoiceCombo<>(
+            java.util.Arrays.stream(ItemColor.values()).filter(c -> c != ItemColor.UNKNOWN).toList(), ItemColor::label, "모름");
+    private final MultiChoiceCombo<Building> buildingBox = new MultiChoiceCombo<>(
+            java.util.Arrays.stream(Building.values()).filter(b -> b != Building.UNKNOWN).toList(), Building::label, "모름");
     private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField lostDateField = new JTextField();
     private final JTextField detailField = new JTextField();
@@ -113,11 +116,9 @@ public class AlertRequestDialog extends JDialog {
     /** 검색 조건을 미리 채운 선택 항목들 (검색 화면의 조건 확인과 같은 구성). */
     private JComponent buildConditionForm(SearchQuery q) {
         label(categoryBox, v -> ((Category) v).label());
-        label(colorBox, v -> ((ItemColor) v).label());
-        label(buildingBox, v -> ((Building) v).label());
         categoryBox.setSelectedItem(q.category() == null ? Category.UNKNOWN : q.category());
-        colorBox.setSelectedItem(q.color() == null ? ItemColor.UNKNOWN : q.color());
-        buildingBox.setSelectedItem(q.building() == null ? Building.UNKNOWN : q.building());
+        colorBox.setSelected(q.colors());
+        buildingBox.setSelected(q.buildings());
         FloorChoices.bind(buildingBox, floorBox, true);
         FloorChoices.select(floorBox, q.floor());
         lostDateField.setText(q.lostDate() == null ? "" : q.lostDate().toString());
@@ -162,8 +163,8 @@ public class AlertRequestDialog extends JDialog {
             }
         }
         Integer floor = (Integer) floorBox.getSelectedItem();
-        return new SearchQuery((Category) categoryBox.getSelectedItem(), (ItemColor) colorBox.getSelectedItem(),
-                lostDate, (Building) buildingBox.getSelectedItem(), (floor == null || floor == 0) ? null : floor,
+        return SearchQuery.of((Category) categoryBox.getSelectedItem(), colorBox.getSelected(),
+                lostDate, buildingBox.getSelected(), (floor == null || floor == 0) ? null : floor,
                 detailField.getText().trim(), original.rawText());
     }
 

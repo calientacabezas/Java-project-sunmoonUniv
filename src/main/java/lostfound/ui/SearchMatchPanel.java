@@ -34,8 +34,11 @@ public class SearchMatchPanel extends JPanel {
     private final JLabel maskedPreviewLabel = new JLabel("개인정보 보호: 전화번호·학번·카드번호·이메일은 AI에 보내기 전에 [MASKED]로 가립니다.");
 
     private final JComboBox<Category> categoryBox = new JComboBox<>(Category.values());
-    private final JComboBox<ItemColor> colorBox = new JComboBox<>(ItemColor.values());
-    private final JComboBox<Building> buildingBox = new JComboBox<>(Building.values());
+    // 색상·건물은 여러 개 고를 수 있다 ("검정·흰색 줄무늬", "공학관과 본관 사이")
+    private final MultiChoiceCombo<ItemColor> colorBox = new MultiChoiceCombo<>(
+            java.util.Arrays.stream(ItemColor.values()).filter(c -> c != ItemColor.UNKNOWN).toList(), ItemColor::label, "모름");
+    private final MultiChoiceCombo<Building> buildingBox = new MultiChoiceCombo<>(
+            java.util.Arrays.stream(Building.values()).filter(b -> b != Building.UNKNOWN).toList(), Building::label, "모름");
     private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField dateField = new JTextField(12);
     private final JTextField detailField = new JTextField(22);
@@ -134,8 +137,8 @@ public class SearchMatchPanel extends JPanel {
 
         // 2단계: 추출 조건 확인 카드
         categoryBox.setSelectedItem(Category.UNKNOWN);
-        colorBox.setSelectedItem(ItemColor.UNKNOWN);
-        buildingBox.setSelectedItem(Building.UNKNOWN);
+        colorBox.setSelected(List.of());
+        buildingBox.setSelected(List.of());
         FloorChoices.select(floorBox, null);
         dateField.putClientProperty("JTextField.placeholderText", "모르면 비워 두세요 (YYYY-MM-DD)");
 
@@ -176,12 +179,6 @@ public class SearchMatchPanel extends JPanel {
 
     private void configureRenderers() {
         categoryBox.setRenderer((list, val, idx, sel, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(
-                        list, val == null ? "" : val.label(), idx, sel, focus));
-        colorBox.setRenderer((list, val, idx, sel, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(
-                        list, val == null ? "" : val.label(), idx, sel, focus));
-        buildingBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
         FloorChoices.bind(buildingBox, floorBox, true);   // 건물에 맞는 층만 보이게
@@ -246,12 +243,12 @@ public class SearchMatchPanel extends JPanel {
         maskedPreviewLabel.setText(engineTag + privacy + ". 아래 조건을 확인해 주세요.");
 
         if (q.category() != null) categoryBox.setSelectedItem(q.category());
-        if (q.color() != null) colorBox.setSelectedItem(q.color());
-        if (q.building() != null) buildingBox.setSelectedItem(q.building());
+        colorBox.setSelected(q.colors());
+        buildingBox.setSelected(q.buildings());
         // 없는 층(예: 32층)은 선택 목록에 없으므로 "모름"으로 두고 아래 안내로 이유를 알린다
         List<ScopeChecker.ScopeWarning> scope = ScopeChecker.check(outcome.maskedText(), q);
         boolean floorWarned = scope.stream().anyMatch(w -> w.kind() == ScopeChecker.Kind.NO_SUCH_FLOOR);
-        boolean validFloor = q.floor() != null && !floorWarned && ScopeChecker.isValidFloor(q.building(), q.floor());
+        boolean validFloor = q.floor() != null && !floorWarned && ScopeChecker.isValidFloor(q.buildings(), q.floor());
         FloorChoices.select(floorBox, validFloor ? q.floor() : null);
         showScopeWarnings(scope);
         dateField.setText(q.lostDate() != null ? q.lostDate().toString() : "");
@@ -306,11 +303,11 @@ public class SearchMatchPanel extends JPanel {
                 ? service.maskText(naturalInputArea.getText().trim())
                 : lastMaskedRawText;
 
-        SearchQuery query = new SearchQuery(
+        SearchQuery query = SearchQuery.of(
                 (Category) categoryBox.getSelectedItem(),
-                (ItemColor) colorBox.getSelectedItem(),
+                colorBox.getSelected(),
                 lostDate,
-                (Building) buildingBox.getSelectedItem(),
+                buildingBox.getSelected(),
                 floor,
                 detailField.getText().trim(),
                 safeRawText

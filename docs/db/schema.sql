@@ -12,7 +12,7 @@ USE lostfound;
 CREATE TABLE IF NOT EXISTS found_items (
     id            VARCHAR(20)  NOT NULL PRIMARY KEY,
     item_type     VARCHAR(20)  NOT NULL,             -- ELECTRONICS / WALLET_CARD / BAG_CLOTHING / GENERAL
-    color         VARCHAR(20)  NOT NULL,             -- ItemColor enum 이름
+    color         VARCHAR(200) NOT NULL,             -- ItemColor enum 이름, 여러 색이면 쉼표로 (BLACK,WHITE)
     found_date    DATE         NOT NULL,
     building      VARCHAR(30)  NOT NULL,             -- Building enum 이름
     floor_no      INT          NOT NULL,             -- 지하는 음수
@@ -31,9 +31,9 @@ CREATE TABLE IF NOT EXISTS lost_alerts (
     id              VARCHAR(20)  NOT NULL PRIMARY KEY,   -- ALERT-1, ALERT-2 ...
     created_at      DATE         NOT NULL,               -- 30일이 지나면 프로그램 시작 시 삭제
     category        VARCHAR(20)  NOT NULL,
-    color           VARCHAR(20)  NOT NULL,
+    color           VARCHAR(200) NOT NULL,               -- 여러 색이면 쉼표로 (BLACK,WHITE)
     lost_date       VARCHAR(10)  NOT NULL DEFAULT '',    -- 모르면 빈 칸
-    building        VARCHAR(30)  NOT NULL,
+    building        VARCHAR(300) NOT NULL,               -- 여러 건물이면 쉼표로 (ENGINEERING,MAIN_HALL)
     floor_no        VARCHAR(4)   NOT NULL DEFAULT '',    -- 모르면 빈 칸
     detail_text     VARCHAR(500) NOT NULL DEFAULT '',    -- 마스킹된 세부 설명
     contact         VARCHAR(100) NOT NULL,               -- 개인정보: 관리자 화면에서만 표시

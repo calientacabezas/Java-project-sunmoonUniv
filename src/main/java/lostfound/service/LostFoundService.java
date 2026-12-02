@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -109,16 +110,25 @@ public class LostFoundService {
                     return new ScoreDetail("종류", 0, 35, true, "종류 불일치 +0");
                 },
                 // 2) 색상 규칙 (완전 일치 20점, 같은 계열 10점)
+                // 여러 색을 말했으면("검정·흰색") 그중 물건 색과 가장 잘 맞는 것으로 채점한다
                 (item, query) -> {
-                    if (query.color() == null || query.color() == ItemColor.UNKNOWN) {
+                    List<ItemColor> colors = query.colors();
+                    if (colors.isEmpty()) {
                         return new ScoreDetail("색상", 0, 20, false, "색상 미지정(분모 제외)");
                     }
-                    if (item.getColor() == query.color()) {
-                        return new ScoreDetail("색상", 20, 20, true, "색상 완전 일치(" + item.getColor().label() + ") +20");
+                    // 물건도 여러 색일 수 있다(줄무늬 등): 찾는 색 × 물건 색 중 가장 잘 맞는 조합으로 채점
+                    List<ItemColor> itemColors = item.colors();
+                    for (ItemColor ic : itemColors) {
+                        if (colors.contains(ic)) {
+                            return new ScoreDetail("색상", 20, 20, true, "색상 완전 일치(" + ic.label() + ") +20");
+                        }
                     }
-                    if (item.getColor().group() != ColorGroup.NONE
-                            && item.getColor().group() == query.color().group()) {
-                        return new ScoreDetail("색상", 10, 20, true, "같은 계열 색상(" + item.getColor().label() + ") +10");
+                    for (ItemColor ic : itemColors) {
+                        for (ItemColor c : colors) {
+                            if (ic.group() != ColorGroup.NONE && ic.group() == c.group()) {
+                                return new ScoreDetail("색상", 10, 20, true, "같은 계열 색상(" + ic.label() + ") +10");
+                            }
+                        }
                     }
                     return new ScoreDetail("색상", 0, 20, true, "색상 불일치 +0");
                 },
@@ -126,10 +136,12 @@ public class LostFoundService {
                 LostFoundService::scoreDate,
                 // 4) 건물 규칙 (동일 건물 15점, 인접 건물 8점)
                 (item, query) -> {
-                    if (query.building() == null || query.building() == Building.UNKNOWN) {
+                    // 여러 건물을 말했으면("공학관과 본관 사이") 그중 하나와 같으면 일치, 하나라도 옆 건물이면 인접
+                    List<Building> buildings = query.buildings();
+                    if (buildings.isEmpty()) {
                         return new ScoreDetail("건물", 0, 15, false, "건물 미지정(분모 제외)");
                     }
-                    if (item.getBuilding() == query.building()) {
+                    if (buildings.contains(item.getBuilding())) {
                         // 기숙사는 동을 나누지 않으므로, 양쪽 모두 동 번호가 있고 다르면 인접 건물처럼 부분 점수
                         String itemDong = dormDong(item.getTitle() + " " + item.getPublicDetail());
                         String queryDong = dormDong(query.detailText() + " " + query.rawText());
@@ -141,7 +153,7 @@ public class LostFoundService {
                                 ? "기숙사 " + itemDong : item.getBuilding().label();
                         return new ScoreDetail("건물", 15, 15, true, "건물 일치(" + where + ") +15");
                     }
-                    if (item.getBuilding().isAdjacent(query.building())) {
+                    if (buildings.stream().anyMatch(b -> item.getBuilding().isAdjacent(b))) {
                         return new ScoreDetail("건물", 8, 15, true, "인접 건물(" + item.getBuilding().label() + ") +8");
                     }
                     return new ScoreDetail("건물", 0, 15, true, "건물 불일치 +0");
@@ -302,8 +314,7 @@ public class LostFoundService {
             throw new LostFoundException("찾는 물건의 종류나 특징이 있어야 알림을 신청할 수 있어요.");
         }
         // 세부 설명은 이미 마스킹된 검색 문장에서 온 것이지만, 한 번 더 가려서 저장한다.
-        SearchQuery safe = new SearchQuery(query.category(), query.color(), query.lostDate(), query.building(),
-                query.floor(), maskText(query.detailText()), maskText(query.rawText()));
+        SearchQuery safe = query.withText(maskText(query.detailText()), maskText(query.rawText()));
         LostAlert alert = LostAlert.fromQuery(nextAlertId(), today, safe, c);
         alertRepository.save(alert);
         return alert;
@@ -323,8 +334,7 @@ public class LostFoundService {
                 continue;
             }
             SearchQuery q = alert.toQuery();
-            SearchQuery noDate = new SearchQuery(q.category(), q.color(), null, q.building(), q.floor(),
-                    q.detailText(), q.rawText());
+            SearchQuery noDate = q.withoutDate();
             int score = calculateNormalizedRuleScore(evaluateRules(item, noDate));
             if (score >= CONFIDENCE_THRESHOLD) {
                 alert.markMatched(item.getId(), score);
@@ -509,6 +519,70 @@ public class LostFoundService {
         return String.join(", ", positive);
     }
 
+    /** 오프라인 파서의 색상 단어 표 (순서 = 우선순위). */
+    private static final Map<ItemColor, List<String>> OFFLINE_COLOR_WORDS = orderedMap(
+                Map.entry(ItemColor.WHITE, List.of("흰", "하얀", "화이트")),
+                Map.entry(ItemColor.BLACK, List.of("검정", "검은", "블랙")),
+                Map.entry(ItemColor.GRAY, List.of("회색", "그레이")),
+                Map.entry(ItemColor.SILVER, List.of("은색", "실버")),
+                Map.entry(ItemColor.RED, List.of("빨강", "빨간", "레드")),
+                Map.entry(ItemColor.PINK, List.of("분홍", "핑크")),
+                Map.entry(ItemColor.ORANGE, List.of("주황", "오렌지")),
+                Map.entry(ItemColor.YELLOW, List.of("노랑", "노란", "옐로우")),
+                Map.entry(ItemColor.BLUE, List.of("파랑", "파란", "블루")),
+                Map.entry(ItemColor.NAVY, List.of("남색", "네이비")),
+                Map.entry(ItemColor.GREEN, List.of("초록", "녹색", "그린")),
+                Map.entry(ItemColor.PURPLE, List.of("보라", "퍼플")),
+                Map.entry(ItemColor.BROWN, List.of("갈색", "브라운")),
+                Map.entry(ItemColor.BEIGE, List.of("베이지", "아이보리")));
+
+    /** 오프라인 파서의 건물 단어 표 (긴 이름·약칭 포함). */
+    private static final Map<Building, List<String>> OFFLINE_BUILDING_WORDS = orderedMap(
+                Map.entry(Building.ENGINEERING, List.of("공대", "공학관")),
+                Map.entry(Building.LIBRARY, List.of("도서관")),
+                Map.entry(Building.STUDENT_HALL, List.of("학생회관", "학관")),
+                Map.entry(Building.MAIN_HALL, List.of("본관")),
+                Map.entry(Building.HUMANITIES, List.of("인문관", "인문대")),
+                Map.entry(Building.NATURAL_SCIENCE, List.of("자연관", "자연대")),
+                Map.entry(Building.WONHWA, List.of("원화관")),
+                Map.entry(Building.SPORTS_SCIENCE, List.of("스포츠과학관", "스과관")),
+                Map.entry(Building.GYMNASIUM, List.of("체육관")),
+                Map.entry(Building.INDUSTRY_ACADEMY, List.of("산학협력관", "산학관")),
+                Map.entry(Building.ORANGE_CAFETERIA, List.of("오렌지식당", "오렌지 식당")),   // "오렌지색"은 색상
+                Map.entry(Building.DORMITORY, List.of("기숙사", "생활관", "성화학숙")),
+                Map.entry(Building.HEALTH_MEDICAL, List.of("보건의료관", "평생교육원", "보건관")));
+
+    @SafeVarargs
+    private static <K> Map<K, List<String>> orderedMap(Map.Entry<K, List<String>>... entries) {
+        Map<K, List<String>> m = new java.util.LinkedHashMap<>();
+        for (Map.Entry<K, List<String>> e : entries) m.put(e.getKey(), e.getValue());
+        return m;
+    }
+
+    /**
+     * 글에서 단어가 처음 나오는 위치 순서대로 값을 모은다.
+     * 긴 단어부터 찾고 찾은 자리는 지워서, "공학관" 속 "학관"이나 "스포츠과학관" 속 "학관"이 따로 잡히지 않게 한다.
+     */
+    private static <K> List<K> findInOrder(String text, Map<K, List<String>> words) {
+        List<Map.Entry<String, K>> all = new ArrayList<>();
+        for (Map.Entry<K, List<String>> e : words.entrySet()) {
+            for (String w : e.getValue()) all.add(Map.entry(w, e.getKey()));
+        }
+        all.sort((x, y) -> y.getKey().length() - x.getKey().length());
+        StringBuilder rest = new StringBuilder(text);
+        java.util.TreeMap<Integer, K> byPosition = new java.util.TreeMap<>();
+        for (Map.Entry<String, K> e : all) {
+            String w = e.getKey();
+            int at = rest.indexOf(w);
+            while (at >= 0) {
+                if (!byPosition.containsValue(e.getValue())) byPosition.put(at, e.getValue());
+                for (int i = at; i < at + w.length(); i++) rest.setCharAt(i, ' ');
+                at = rest.indexOf(w, at + w.length());
+            }
+        }
+        return new ArrayList<>(byPosition.values());
+    }
+
     /** 오프라인 및 규칙 기준선용 기본 키워드 파서 (KeywordQueryParser 미주입 시 동작). */
     private static SearchQuery defaultKeywordParse(String maskedText) {
         String text = (maskedText == null) ? "" : maskedText;
@@ -526,37 +600,17 @@ public class LostFoundService {
             cat = Category.GENERAL;
         }
 
-        ItemColor color = ItemColor.UNKNOWN;
-        if (text.contains("흰") || text.contains("하얀") || text.contains("화이트")) color = ItemColor.WHITE;
-        else if (text.contains("검정") || text.contains("검은") || text.contains("블랙")) color = ItemColor.BLACK;
-        else if (text.contains("회색") || text.contains("그레이")) color = ItemColor.GRAY;
-        else if (text.contains("은색") || text.contains("실버")) color = ItemColor.SILVER;
-        else if (text.contains("빨강") || text.contains("빨간") || text.contains("레드")) color = ItemColor.RED;
-        else if (text.contains("분홍") || text.contains("핑크")) color = ItemColor.PINK;
-        else if (text.contains("주황") || text.contains("오렌지")) color = ItemColor.ORANGE;
-        else if (text.contains("노랑") || text.contains("노란") || text.contains("옐로우")) color = ItemColor.YELLOW;
-        else if (text.contains("파랑") || text.contains("파란") || text.contains("블루")) color = ItemColor.BLUE;
-        else if (text.contains("남색") || text.contains("네이비")) color = ItemColor.NAVY;
-        else if (text.contains("초록") || text.contains("녹색") || text.contains("그린")) color = ItemColor.GREEN;
-        else if (text.contains("보라") || text.contains("퍼플")) color = ItemColor.PURPLE;
-        else if (text.contains("갈색") || text.contains("브라운")) color = ItemColor.BROWN;
-        else if (text.contains("베이지") || text.contains("아이보리")) color = ItemColor.BEIGE;
-
-        Building building = Building.UNKNOWN;
-        if (text.contains("공대") || text.contains("공학관")) building = Building.ENGINEERING;
-        else if (text.contains("도서관")) building = Building.LIBRARY;
-        else if (text.contains("학생회관") || text.contains("학관")) building = Building.STUDENT_HALL;
-        else if (text.contains("본관")) building = Building.MAIN_HALL;
-        else if (text.contains("인문관") || text.contains("인문대")) building = Building.HUMANITIES;
-        else if (text.contains("자연관") || text.contains("자연대")) building = Building.NATURAL_SCIENCE;
-        else if (text.contains("원화관")) building = Building.WONHWA;
-        else if (text.contains("스포츠과학관") || text.contains("스과관")) building = Building.SPORTS_SCIENCE;
-        else if (text.contains("체육관")) building = Building.GYMNASIUM;
-        else if (text.contains("산학협력관") || text.contains("산학관")) building = Building.INDUSTRY_ACADEMY;
-        else if (text.contains("오렌지식당") || text.contains("오렌지")) building = Building.ORANGE_CAFETERIA;
-        else if (text.contains("기숙사") || text.contains("생활관") || text.contains("성화학숙")
-                || text.matches("(?s).*(?<![0-9])10[1-8]\\s*동.*")) building = Building.DORMITORY;   // 기숙사 101~108동
-        else if (text.contains("보건의료관") || text.contains("평생교육원") || text.contains("보건관")) building = Building.HEALTH_MEDICAL;
+        // 여러 건물·색을 말할 수 있으므로("공학관과 본관 사이", "검정 흰색 줄무늬") 나온 순서대로 모두 모은다.
+        // 건물 이름 속 색 이름("오렌지식당")이 색상으로 잡히지 않게, 건물을 먼저 찾고 그 이름을 지운 뒤 색을 찾는다.
+        List<Building> buildings = findInOrder(text, OFFLINE_BUILDING_WORDS);
+        if (text.matches("(?s).*(?<![0-9])10[1-8]\\s*동.*") && !buildings.contains(Building.DORMITORY)) {
+            buildings.add(Building.DORMITORY);   // 기숙사 101~108동
+        }
+        String colorText = text;
+        for (List<String> words : OFFLINE_BUILDING_WORDS.values()) {
+            for (String w : words) colorText = colorText.replace(w, " ");
+        }
+        List<ItemColor> colors = findInOrder(colorText, OFFLINE_COLOR_WORDS);
 
         // "32층"이 "2층"으로 잘못 읽히지 않도록 앞에 숫자가 없는 한 자리 층만 인정한다
         Integer floor = null;
@@ -571,6 +625,6 @@ public class LostFoundService {
         else if (text.contains("어제")) date = LocalDate.now().minusDays(1);
         else if (text.contains("그제") || text.contains("그저께")) date = LocalDate.now().minusDays(2);
 
-        return new SearchQuery(cat, color, date, building, floor, text, text);
+        return SearchQuery.of(cat, colors, date, buildings, floor, text, text);
     }
 }

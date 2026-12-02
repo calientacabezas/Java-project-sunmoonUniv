@@ -108,6 +108,22 @@ public enum Building {
         return floors;
     }
 
+    /** 여러 건물을 골랐을 때의 층 목록: 가장 낮은 층 ~ 가장 높은 층. 비어 있으면 교내 전체 범위. */
+    public static List<Integer> floorOptionsFor(List<Building> buildings) {
+        if (buildings == null || buildings.isEmpty()) return UNKNOWN.floorOptions();
+        int low = Integer.MAX_VALUE;
+        int high = Integer.MIN_VALUE;
+        for (Building b : buildings) {
+            low = Math.min(low, b.lowestFloor());
+            high = Math.max(high, b.topFloor());
+        }
+        List<Integer> floors = new ArrayList<>();
+        for (int f = low; f <= high; f++) {
+            if (f != 0) floors.add(f);
+        }
+        return floors;
+    }
+
     /** "지하 1층~5층", "1층~7층" 같은 범위 표시. */
     public String floorRangeText() {
         if (lowestFloor() == topFloor()) return "단층(" + floorText(topFloor()) + ")";

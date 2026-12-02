@@ -29,7 +29,7 @@ public class MySqlItemRepository implements ItemRepository {
             CREATE TABLE IF NOT EXISTS found_items (
                 id            VARCHAR(20)  NOT NULL PRIMARY KEY,
                 item_type     VARCHAR(20)  NOT NULL,
-                color         VARCHAR(20)  NOT NULL,
+                color         VARCHAR(200) NOT NULL,   -- 여러 색이면 쉼표로 (BLACK,WHITE)
                 found_date    DATE         NOT NULL,
                 building      VARCHAR(30)  NOT NULL,
                 floor_no      INT          NOT NULL,
@@ -42,6 +42,9 @@ public class MySqlItemRepository implements ItemRepository {
                 status        VARCHAR(20)  NOT NULL,
                 updated_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) DEFAULT CHARSET = utf8mb4""";
+
+    /** 예전 테이블(color VARCHAR(20))이 있으면 여러 색을 담을 수 있게 넓힌다. 여러 번 실행해도 안전. */
+    static final String WIDEN_COLOR = "ALTER TABLE found_items MODIFY color VARCHAR(200) NOT NULL";
 
     static final String COLUMNS = "id, item_type, color, found_date, building, floor_no, title, "
             + "attr1, attr2, public_detail, secret_detail, photo_path, status";
@@ -68,6 +71,7 @@ public class MySqlItemRepository implements ItemRepository {
         this.password = password;
         try (Connection conn = connect(); Statement st = conn.createStatement()) {
             st.execute(CREATE_TABLE);
+            st.execute(WIDEN_COLOR);
         } catch (SQLException e) {
             throw new LostFoundException("MySQL에 연결하지 못했습니다: " + e.getMessage(), e);
         }

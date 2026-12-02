@@ -47,7 +47,7 @@ public final class ItemCodec {
             throw new IllegalArgumentException("저장할 수 없는 물품 종류: " + item.getClass().getSimpleName());
         }
         return new String[]{
-                item.getId(), type, item.getColor().name(), item.getFoundDate().toString(),
+                item.getId(), type, colorField(item), item.getFoundDate().toString(),
                 item.getBuilding().name(), String.valueOf(item.getFloor()), nz(item.getTitle()),
                 nz(attr1), nz(attr2), nz(item.getPublicDetail()), nz(item.getSecret()),
                 nz(item.getPhotoPath()), item.getStatus().name()
@@ -65,7 +65,9 @@ public final class ItemCodec {
 
         String id = f[0];
         if (id.isEmpty()) throw new IllegalArgumentException("ID가 비어 있음");
-        ItemColor color = ItemColor.valueOf(f[2]);
+        // 색: "BLACK" 또는 여러 색이면 "BLACK,WHITE" (첫 번째가 대표 색). 예전 한 칸 데이터도 그대로 읽힌다.
+        String[] colorNames = f[2].split(",");
+        ItemColor color = ItemColor.valueOf(colorNames[0].trim());
         LocalDate date = LocalDate.parse(f[3]);
         Building building = Building.valueOf(f[4]);
         int floor = Integer.parseInt(f[5]);
@@ -82,9 +84,23 @@ public final class ItemCodec {
                     attr1, publicDetail, secret);
             default -> throw new IllegalArgumentException("알 수 없는 종류: " + f[1]);
         };
+        if (colorNames.length > 1) {
+            java.util.List<ItemColor> more = new java.util.ArrayList<>();
+            for (int i = 1; i < colorNames.length; i++) {
+                if (!colorNames[i].isBlank()) more.add(ItemColor.valueOf(colorNames[i].trim()));
+            }
+            item.setMoreColors(more);
+        }
         if (f.length > 11) item.setPhotoPath(f[11]);
         if (f.length > 12 && !f[12].isEmpty()) item.setStatus(ItemStatus.valueOf(f[12]));
         return item;
+    }
+
+    /** 색 칸: 대표 색, 더 있으면 쉼표로 이어 붙인다 (BLACK,WHITE). */
+    static String colorField(Item item) {
+        StringBuilder sb = new StringBuilder(item.getColor().name());
+        for (ItemColor c : item.getMoreColors()) sb.append(',').append(c.name());
+        return sb.toString();
     }
 
     /** 텍스트 파일 한 줄 ('|' 구분). 값 안의 '|'와 줄바꿈은 저장 전에 바꿔 형식이 깨지지 않게 한다. */

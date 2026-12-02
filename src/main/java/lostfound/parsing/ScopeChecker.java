@@ -41,11 +41,12 @@ public final class ScopeChecker {
 
     public static List<ScopeWarning> check(String maskedText, SearchQuery query) {
         String text = maskedText == null ? "" : maskedText;
-        Building building = (query == null || query.building() == null) ? Building.UNKNOWN : query.building();
+        List<Building> buildings = query == null ? List.of() : query.buildings();
+        Building building = buildings.isEmpty() ? Building.UNKNOWN : buildings.get(0);
         List<ScopeWarning> warnings = new ArrayList<>();
 
         // 1) 교내 건물을 못 찾았는데 교외 장소가 보이면 범위 밖
-        if (building == Building.UNKNOWN) {
+        if (buildings.isEmpty()) {
             String place = findOffCampusPlace(text);
             if (place != null) {
                 warnings.add(new ScopeWarning(Kind.OFF_CAMPUS, place,
@@ -59,13 +60,19 @@ public final class ScopeChecker {
         Set<Integer> mentioned = new LinkedHashSet<>(findFloors(text));
         if (query != null && query.floor() != null) mentioned.add(query.floor());
         for (int f : mentioned) {
-            if (!building.hasFloor(f)) {
+            if (!isValidFloor(buildings, f)) {
                 String floorText = Building.floorText(f);
-                String where = !building.hasVerifiedFloors()
-                        ? "교내 건물은 " + building.floorRangeText() + " 범위라"
-                        : building.lowestFloor() == building.topFloor()
-                        ? building.label() + "은(는) 단층 건물이라"
-                        : building.label() + "은(는) " + building.floorRangeText() + "까지라";
+                String where;
+                if (buildings.size() > 1) {
+                    where = "말씀하신 건물(" + String.join("·", buildings.stream().map(Building::label).toList())
+                            + ") 어디에도 없어서";
+                } else if (building.hasVerifiedFloors() && building.lowestFloor() == building.topFloor()) {
+                    where = building.label() + "은(는) 단층 건물이라";
+                } else if (building.hasVerifiedFloors()) {
+                    where = building.label() + "은(는) " + building.floorRangeText() + "까지라";
+                } else {
+                    where = "교내 건물은 " + building.floorRangeText() + " 범위라";
+                }
                 warnings.add(new ScopeWarning(Kind.NO_SUCH_FLOOR, floorText,
                         "'" + floorText + "'은(는) 없는 층이에요. " + where
                                 + " 층은 '모름'으로 두었어요. 맞는 층이 있으면 아래에서 골라 주세요."));
@@ -78,6 +85,13 @@ public final class ScopeChecker {
     /** 경고가 있으면 검색 조건의 층을 "모름"으로 바꿀지 판단할 때 쓴다. */
     public static boolean isValidFloor(Building building, Integer floor) {
         return floor == null || (building == null ? Building.UNKNOWN : building).hasFloor(floor);
+    }
+
+    /** 여러 건물 중 하나라도 그 층이 있으면 유효 (건물이 없으면 교내 전체 범위로 판단). */
+    public static boolean isValidFloor(List<Building> buildings, Integer floor) {
+        if (floor == null) return true;
+        if (buildings == null || buildings.isEmpty()) return Building.UNKNOWN.hasFloor(floor);
+        return buildings.stream().anyMatch(b -> b.hasFloor(floor));
     }
 
     static String findOffCampusPlace(String text) {

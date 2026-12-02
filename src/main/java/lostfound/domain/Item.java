@@ -22,6 +22,8 @@ public abstract class Item {
     protected ItemStatus status = ItemStatus.STORED;
     /** 습득물 사진 파일 경로 (data/photos 아래 상대 경로). 없으면 null. */
     protected String photoPath;
+    /** 대표 색(color) 말고 더 있는 색. 줄무늬 후드티(검정+흰색)처럼 물건 자체가 여러 색일 때만 쓴다. */
+    protected java.util.List<ItemColor> moreColors = java.util.List.of();
 
     protected Item(String id, Category category, ItemColor color,
                    LocalDate foundDate, Building building, int floor) {
@@ -115,4 +117,32 @@ public abstract class Item {
         this.photoPath = (photoPath == null || photoPath.isBlank()) ? null : photoPath;
     }
     public ItemStatus getStatus() { return status; }
+
+    /** 대표 색 다음에 더 있는 색을 정한다. 대표 색·모름·중복은 빼고 저장한다. */
+    public void setMoreColors(java.util.List<ItemColor> more) {
+        java.util.List<ItemColor> list = new java.util.ArrayList<>();
+        if (more != null) {
+            for (ItemColor c : more) {
+                if (c != null && c != ItemColor.UNKNOWN && c != color && !list.contains(c)) list.add(c);
+            }
+        }
+        this.moreColors = java.util.List.copyOf(list);
+    }
+
+    public java.util.List<ItemColor> getMoreColors() { return moreColors; }
+
+    /** 이 물건의 모든 색 (대표 색이 먼저). 대표 색이 모름이면 빈 목록. */
+    public java.util.List<ItemColor> colors() {
+        java.util.List<ItemColor> list = new java.util.ArrayList<>();
+        if (color != null && color != ItemColor.UNKNOWN) list.add(color);
+        list.addAll(moreColors);
+        return list;
+    }
+
+    /** 화면 표시용 색 이름 ("검정/흰색"). */
+    public String colorLabels() {
+        java.util.List<ItemColor> list = colors();
+        if (list.isEmpty()) return color == null ? ItemColor.UNKNOWN.label() : color.label();
+        return String.join("/", list.stream().map(ItemColor::label).toList());
+    }
 }

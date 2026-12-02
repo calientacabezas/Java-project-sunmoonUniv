@@ -54,6 +54,16 @@ class LostAlertRepositoryTest {
         assertNull(back.getMatchedItemId());
     }
 
+    @Test void 여러_색상과_건물도_저장했다가_그대로_읽는다() {
+        lostfound.matching.SearchQuery q = lostfound.matching.SearchQuery.of(Category.BAG_CLOTHING,
+                java.util.List.of(ItemColor.BLACK, ItemColor.WHITE), null,
+                java.util.List.of(Building.ENGINEERING, Building.MAIN_HALL), null, "후드티", "후드티");
+        LostAlert back = LostAlertCodec.fromLine(LostAlertCodec.toLine(
+                LostAlert.fromQuery("ALERT-9", LocalDate.of(2026, 12, 2), q, "010-0000-0000")));
+        assertEquals(q.colors(), back.toQuery().colors());
+        assertEquals(q.buildings(), back.toQuery().buildings());
+    }
+
     @Test void 깨진_줄은_건너뛴다() throws Exception {
         Path file = Files.createTempDirectory("alerts").resolve("lost_alerts.txt");
         Files.writeString(file, "# version=1\n깨진줄\n" + LostAlertCodec.toLine(sample("ALERT-1")) + "\n", StandardCharsets.UTF_8);

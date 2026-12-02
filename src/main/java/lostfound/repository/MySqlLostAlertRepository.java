@@ -24,9 +24,9 @@ public class MySqlLostAlertRepository implements LostAlertRepository {
                 id              VARCHAR(20)  NOT NULL PRIMARY KEY,
                 created_at      DATE         NOT NULL,
                 category        VARCHAR(20)  NOT NULL,
-                color           VARCHAR(20)  NOT NULL,
+                color           VARCHAR(200) NOT NULL,   -- 여러 색이면 쉼표로 (BLACK,WHITE)
                 lost_date       VARCHAR(10)  NOT NULL DEFAULT '',
-                building        VARCHAR(30)  NOT NULL,
+                building        VARCHAR(300) NOT NULL,   -- 여러 건물이면 쉼표로 (ENGINEERING,MAIN_HALL)
                 floor_no        VARCHAR(4)   NOT NULL DEFAULT '',
                 detail_text     VARCHAR(500) NOT NULL DEFAULT '',
                 contact         VARCHAR(100) NOT NULL,
@@ -34,6 +34,10 @@ public class MySqlLostAlertRepository implements LostAlertRepository {
                 matched_item_id VARCHAR(20)  NOT NULL DEFAULT '',
                 matched_score   INT          NOT NULL DEFAULT 0
             ) DEFAULT CHARSET = utf8mb4""";
+
+    /** 예전(한 칸짜리) 테이블이 이미 있으면 여러 색·건물을 담을 수 있게 넓힌다. 여러 번 실행해도 안전. */
+    static final String WIDEN_COLUMNS = "ALTER TABLE lost_alerts "
+            + "MODIFY color VARCHAR(200) NOT NULL, MODIFY building VARCHAR(300) NOT NULL";
 
     static final String COLUMNS = "id, created_at, category, color, lost_date, building, floor_no, "
             + "detail_text, contact, status, matched_item_id, matched_score";
@@ -53,6 +57,7 @@ public class MySqlLostAlertRepository implements LostAlertRepository {
         this.password = password;
         try (Connection conn = connect(); Statement st = conn.createStatement()) {
             st.execute(CREATE_TABLE);
+            st.execute(WIDEN_COLUMNS);
         } catch (SQLException e) {
             throw new LostFoundException("MySQL에 연결하지 못했습니다: " + e.getMessage(), e);
         }

@@ -179,7 +179,7 @@ public class MatchResultPanel extends JPanel {
             if (row < currentResults.size()) {
                 Item item = currentResults.get(row).item();
                 l.setText("<html><b>" + esc(item.getTitle()) + "</b><br><span style='color:#6B7280'>"
-                        + esc(item.getCategory().label() + " · " + item.getColor().label()) + "</span></html>");
+                        + esc(item.getCategory().label() + " · " + item.colorLabels()) + "</span></html>");
             }
             return l;
         }
@@ -300,7 +300,7 @@ public class MatchResultPanel extends JPanel {
      */
     static String pickupNotice(Item item) {
         return PICKUP_PLACE + "에서는 [" + item.getFoundDate() + "] ["
-                + item.getCategory().label() + "/" + item.getTitle() + "(" + item.getColor().label() + ")]"
+                + item.getCategory().label() + "/" + item.getTitle() + "(" + item.colorLabels() + ")]"
                 + "을(를) 습득해 보관하고 있습니다. 분실하신 분은 학생증 등 본인을 확인할 수 있는 신분증을 "
                 + "지참하여 보관처에 방문해 수령하시기 바랍니다.";
     }
@@ -525,7 +525,7 @@ public class MatchResultPanel extends JPanel {
         nameArea.setText(item.getTitle());
         chipRow.removeAll();
         chipRow.add(Theme.chip(item.getCategory().label(), Theme.PRIMARY_SOFT, Theme.PRIMARY_DARK));
-        chipRow.add(Theme.chip(item.getColor().label(), Theme.NEUTRAL_SOFT, Theme.TEXT));
+        chipRow.add(Theme.chip(item.colorLabels(), Theme.NEUTRAL_SOFT, Theme.TEXT));
         chipRow.add(Theme.chip(item.getBuilding().label() + " " + floorText(item.getFloor()), Theme.NEUTRAL_SOFT, Theme.TEXT));
 
         publicDetailArea.setText(detailLines(item));

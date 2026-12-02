@@ -177,8 +177,8 @@ public class AlertListDialog extends JDialog {
             JLabel l = (JLabel) super.getTableCellRendererComponent(t, v, sel, focus, row, col);
             if (row < alerts.size()) {
                 LostAlert a = alerts.get(row);
-                String main = a.getCategory().label() + " · " + a.getColor().label();
-                String sub = a.getBuilding().label()
+                String main = a.getCategory().label() + " · " + a.colorLabels();
+                String sub = a.buildingLabels()
                         + (a.getFloor() == null ? "" : " " + (a.getFloor() < 0 ? "지하 " + (-a.getFloor()) : a.getFloor()) + "층")
                         + (a.getLostDate() == null ? "" : " · " + a.getLostDate() + " 분실")
                         + (a.getDetailText().isBlank() ? "" : " · \"" + a.getDetailText() + "\"");

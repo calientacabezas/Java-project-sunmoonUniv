@@ -32,7 +32,10 @@ public class ItemRegisterPanel extends JPanel {
 
     private final JTextField titleField = new JTextField(22);
     private final JComboBox<Category> categoryBox = new JComboBox<>(REGISTER_CATEGORIES);
-    private final JComboBox<ItemColor> colorBox = new JComboBox<>(REGISTER_COLORS);
+    // 색상은 여러 개 고를 수 있다: 줄무늬 후드티(검정+흰색)처럼 물건 자체가 여러 색인 경우.
+    // 건물은 주운 곳이 한 곳이므로 하나만 고른다 (여러 개면 엉뚱한 검색에도 건물 만점이 붙음).
+    private final MultiChoiceCombo<ItemColor> colorBox = new MultiChoiceCombo<>(
+            Arrays.asList(REGISTER_COLORS), ItemColor::label, "색상을 골라 주세요");
     private final JComboBox<Building> buildingBox = new JComboBox<>(REGISTER_BUILDINGS);
     private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 12);
@@ -133,9 +136,6 @@ public class ItemRegisterPanel extends JPanel {
         categoryBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
-        colorBox.setRenderer((list, val, idx, sel, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(
-                        list, val == null ? "" : val.label(), idx, sel, focus));
         buildingBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
@@ -212,7 +212,13 @@ public class ItemRegisterPanel extends JPanel {
         }
 
         Category category = (Category) categoryBox.getSelectedItem();
-        ItemColor color = (ItemColor) colorBox.getSelectedItem();
+        List<ItemColor> colors = colorBox.getSelected();
+        if (colors.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "색상을 하나 이상 골라 주세요.\n여러 색이면 모두 고르고, 가장 많이 보이는 색을 먼저 고르세요.",
+                    "색상 선택", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        ItemColor color = colors.get(0);
         Building building = (Building) buildingBox.getSelectedItem();
         int floor = (Integer) floorBox.getSelectedItem();
         String publicDetail = publicDetailField.getText().trim();
@@ -243,6 +249,8 @@ public class ItemRegisterPanel extends JPanel {
                     generalSubField.getText().trim(), publicDetail, secret);
         };
 
+        newItem.setMoreColors(colors.subList(1, colors.size()));
+
         List<LostFoundService.AlertMatch> alertMatches;
         try {
             alertMatches = service.registerItem(newItem, photoZone.selectedPath());
@@ -268,7 +276,7 @@ public class ItemRegisterPanel extends JPanel {
     private void resetForm() {
         titleField.setText("");
         categoryBox.setSelectedIndex(0);
-        colorBox.setSelectedIndex(0);
+        colorBox.setSelected(List.of());
         buildingBox.setSelectedIndex(0);
         FloorChoices.select(floorBox, 1);   // 대부분 1층부터라 기본값을 1층으로
         dateField.setText(LocalDate.now().toString());
