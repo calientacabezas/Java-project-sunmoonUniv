@@ -48,4 +48,27 @@ public final class RepositoryFactory {
         System.err.println("[저장소] 파일 저장소를 사용합니다: " + textFile.toAbsolutePath());
         return new TextFileItemRepository(textFile, seeds);
     }
+
+    /**
+     * 분실 알림 신청 저장소. 습득물이 MySQL에 저장되면 같은 DB를, 아니면 텍스트 파일(data/lost_alerts.txt)을 쓴다.
+     * 습득물과 신청이 서로 다른 곳에 저장되어 비교가 어긋나는 일이 없도록 습득물 저장소의 선택을 따른다.
+     */
+    public static LostAlertRepository createAlertRepository(ItemRepository itemRepository) {
+        return createAlertRepository(itemRepository, System.getenv(), TextFileLostAlertRepository.DEFAULT_PATH);
+    }
+
+    static LostAlertRepository createAlertRepository(ItemRepository itemRepository, Map<String, String> env, Path textFile) {
+        if (itemRepository instanceof MySqlItemRepository) {
+            try {
+                return new MySqlLostAlertRepository(env.get(ENV_URL),
+                        env.getOrDefault(ENV_USER, ""), env.getOrDefault(ENV_PASSWORD, ""));
+            } catch (RuntimeException e) {
+                System.err.println("[저장소] 알림 신청 테이블을 쓸 수 없어 파일에 저장합니다: " + e.getMessage());
+            }
+        }
+        if (itemRepository instanceof InMemoryItemRepository) {
+            return new InMemoryLostAlertRepository();
+        }
+        return new TextFileLostAlertRepository(textFile);
+    }
 }

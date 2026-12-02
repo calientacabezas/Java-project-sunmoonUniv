@@ -27,6 +27,10 @@ public class Main {
         ItemRepository repository = RepositoryFactory.create();   // MySQL → 실패 시 텍스트 파일
 
         LostFoundService service = new LostFoundService(repository, llm, llmParser, reRanker);
+        // 분실 알림 신청: 습득물과 같은 곳(MySQL 또는 data/lost_alerts.txt)에 저장, 30일 지난 신청은 시작할 때 삭제
+        service.useAlertRepository(RepositoryFactory.createAlertRepository(repository));
+        int purged = service.purgeExpiredAlerts(java.time.LocalDate.now());
+        if (purged > 0) System.err.println("[알림] 보관 기간이 지난 분실 알림 신청 " + purged + "건을 삭제했습니다.");
 
         SwingUtilities.invokeLater(() -> {
             Theme.install();

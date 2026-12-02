@@ -1,6 +1,8 @@
 package lostfound.domain;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -48,6 +50,88 @@ public enum Building {
 
     public String label() {
         return label;
+    }
+
+    /**
+     * 건물을 "모름"으로 골랐을 때 쓰는 교내 전체 범위 (지하 2층 ~ 14층).
+     * 가장 낮은 곳은 자연관 지하 2층, 가장 높은 곳은 기숙사 104동 14층이다.
+     */
+    public static final int MIN_FLOOR = -2;
+    public static final int MAX_FLOOR = 14;
+
+    /**
+     * 확인된 건물별 층 범위 {가장 낮은 층, 가장 높은 층} (지하 1층 = -1). 출처는 docs/DATA_TABLES.md.
+     * 교내 건물 13곳 모두 확인됨 (2026-12-02).
+     */
+    private static final Map<Building, int[]> FLOOR_RANGE = Map.ofEntries(
+            Map.entry(MAIN_HALL, new int[]{-1, 12}),
+            Map.entry(HUMANITIES, new int[]{-1, 5}),
+            Map.entry(NATURAL_SCIENCE, new int[]{-2, 5}),   // 지하 2층부터
+            Map.entry(LIBRARY, new int[]{-1, 5}),
+            Map.entry(STUDENT_HALL, new int[]{-1, 4}),
+            Map.entry(ENGINEERING, new int[]{1, 7}),
+            Map.entry(WONHWA, new int[]{1, 7}),
+            Map.entry(HEALTH_MEDICAL, new int[]{1, 5}),
+            Map.entry(SPORTS_SCIENCE, new int[]{-1, 4}),
+            Map.entry(INDUSTRY_ACADEMY, new int[]{1, 4}),
+            Map.entry(GYMNASIUM, new int[]{1, 3}),
+            Map.entry(ORANGE_CAFETERIA, new int[]{1, 1}),   // 단층 건물
+            Map.entry(DORMITORY, new int[]{1, 14})          // 성화학숙 101~108동 중 가장 높은 104동이 14층
+    );
+
+    /** 이 건물의 가장 낮은 층 (지하 1층이면 -1). */
+    public int lowestFloor() {
+        return FLOOR_RANGE.containsKey(this) ? FLOOR_RANGE.get(this)[0] : MIN_FLOOR;
+    }
+
+    /** 이 건물의 가장 높은 층. 확인 전 건물이면 교내 공통 최고층. */
+    public int topFloor() {
+        return FLOOR_RANGE.containsKey(this) ? FLOOR_RANGE.get(this)[1] : MAX_FLOOR;
+    }
+
+    /** 층수가 확인된 건물인지 (안내 문구를 고를 때 쓴다). */
+    public boolean hasVerifiedFloors() {
+        return FLOOR_RANGE.containsKey(this);
+    }
+
+    /** 이 건물에 있는 층인지 (0은 "모름"이라 따로 처리). */
+    public boolean hasFloor(int floor) {
+        return floor != 0 && floor >= lowestFloor() && floor <= topFloor();
+    }
+
+    /** 층 선택 목록: 지하 1층(있으면), 1층, 2층 … 최고층 순. */
+    public List<Integer> floorOptions() {
+        List<Integer> floors = new ArrayList<>();
+        for (int f = lowestFloor(); f <= topFloor(); f++) {
+            if (f != 0) floors.add(f);
+        }
+        return floors;
+    }
+
+    /** 여러 건물을 골랐을 때의 층 목록: 가장 낮은 층 ~ 가장 높은 층. 비어 있으면 교내 전체 범위. */
+    public static List<Integer> floorOptionsFor(List<Building> buildings) {
+        if (buildings == null || buildings.isEmpty()) return UNKNOWN.floorOptions();
+        int low = Integer.MAX_VALUE;
+        int high = Integer.MIN_VALUE;
+        for (Building b : buildings) {
+            low = Math.min(low, b.lowestFloor());
+            high = Math.max(high, b.topFloor());
+        }
+        List<Integer> floors = new ArrayList<>();
+        for (int f = low; f <= high; f++) {
+            if (f != 0) floors.add(f);
+        }
+        return floors;
+    }
+
+    /** "지하 1층~5층", "1층~7층" 같은 범위 표시. */
+    public String floorRangeText() {
+        if (lowestFloor() == topFloor()) return "단층(" + floorText(topFloor()) + ")";
+        return floorText(lowestFloor()) + "~" + topFloor() + "층";
+    }
+
+    public static String floorText(int floor) {
+        return floor < 0 ? "지하 " + (-floor) + "층" : floor + "층";
     }
 
     /** 두 건물이 서로 인접한 건물인지 판별 (동일 건물·UNKNOWN은 false). */

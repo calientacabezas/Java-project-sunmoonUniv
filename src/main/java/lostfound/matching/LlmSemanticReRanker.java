@@ -73,7 +73,7 @@ public class LlmSemanticReRanker implements SemanticReRanker {
             sb.append(String.format("- id=%s | 종류=%s | 색상=%s | 위치=%s %s | 이름=%s | 속성=%s | 공개특징=%s%n",
                     item.getId(),
                     item.getCategory().label(),
-                    item.getColor().label(),
+                    item.colorLabels(),
                     item.getBuilding().label(), floor,
                     PiiMasker.mask(item.getTitle()),
                     PiiMasker.mask(item.specificSummary()),

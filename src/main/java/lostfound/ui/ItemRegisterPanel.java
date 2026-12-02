@@ -10,6 +10,7 @@ import java.awt.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * 1번 탭: 습득물 등록 화면. 종류에 따라 Item 하위 클래스 4종 중 하나를 만들고, 사진을 첨부할 수 있다.
@@ -25,16 +26,18 @@ public class ItemRegisterPanel extends JPanel {
     private static final Building[] REGISTER_BUILDINGS = Arrays.stream(Building.values())
             .filter(b -> b != Building.UNKNOWN)
             .toArray(Building[]::new);
-    private static final Integer[] FLOORS = {1, 2, 3, 4, 5, 6, 7, -1};
 
     private final LostFoundService service;
     private final Runnable onItemRegistered;
 
     private final JTextField titleField = new JTextField(22);
     private final JComboBox<Category> categoryBox = new JComboBox<>(REGISTER_CATEGORIES);
-    private final JComboBox<ItemColor> colorBox = new JComboBox<>(REGISTER_COLORS);
+    // 색상은 여러 개 고를 수 있다: 줄무늬 후드티(검정+흰색)처럼 물건 자체가 여러 색인 경우.
+    // 건물은 주운 곳이 한 곳이므로 하나만 고른다 (여러 개면 엉뚱한 검색에도 건물 만점이 붙음).
+    private final MultiChoiceCombo<ItemColor> colorBox = new MultiChoiceCombo<>(
+            Arrays.asList(REGISTER_COLORS), ItemColor::label, "색상을 골라 주세요");
     private final JComboBox<Building> buildingBox = new JComboBox<>(REGISTER_BUILDINGS);
-    private final JComboBox<Integer> floorBox = new JComboBox<>(FLOORS);
+    private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 12);
     private final JTextField publicDetailField = new JTextField(28);
     private final JTextField secretField = new JTextField(28);
@@ -133,15 +136,15 @@ public class ItemRegisterPanel extends JPanel {
         categoryBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
-        colorBox.setRenderer((list, val, idx, sel, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(
-                        list, val == null ? "" : val.label(), idx, sel, focus));
         buildingBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
-        floorBox.setRenderer((list, val, idx, sel, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(
-                        list, val == null ? "" : (val == -1 ? "지하 1층" : val + "층"), idx, sel, focus));
+        FloorChoices.bind(buildingBox, floorBox, false);   // 건물에 실제로 있는 층만 (기숙사는 14층까지)
+        // 기숙사는 동(101~108동)을 따로 나누지 않으므로, 동 번호를 공개 특징에 적도록 안내한다 (세부 특징 점수로 비교됨)
+        buildingBox.addActionListener(e -> publicDetailField.putClientProperty("JTextField.placeholderText",
+                buildingBox.getSelectedItem() == Building.DORMITORY
+                        ? "예: 104동 3층 휴게실 (기숙사는 동 번호를 꼭 적어 주세요)"
+                        : "예: 투명 하드케이스, 강의실 앞 책상 위"));
     }
 
     private void buildSubtypeCards() {
@@ -209,10 +212,26 @@ public class ItemRegisterPanel extends JPanel {
         }
 
         Category category = (Category) categoryBox.getSelectedItem();
-        ItemColor color = (ItemColor) colorBox.getSelectedItem();
+        List<ItemColor> colors = colorBox.getSelected();
+        if (colors.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "색상을 하나 이상 골라 주세요.\n여러 색이면 모두 고르고, 가장 많이 보이는 색을 먼저 고르세요.",
+                    "색상 선택", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        ItemColor color = colors.get(0);
         Building building = (Building) buildingBox.getSelectedItem();
         int floor = (Integer) floorBox.getSelectedItem();
         String publicDetail = publicDetailField.getText().trim();
+        if (buildingBox.getSelectedItem() == Building.DORMITORY && !publicDetail.matches("(?s).*10[1-8]\\s*동.*")) {
+            int ans = JOptionPane.showConfirmDialog(this,
+                    "기숙사는 동(101~108동)을 구분하지 않아, 공개 특징에 적은 동 번호로 찾는 사람과 비교합니다.\n"
+                            + "동 번호 없이 등록할까요? (아니요를 누르면 돌아가서 \"104동 3층\"처럼 적을 수 있어요)",
+                    "기숙사 동 번호 확인", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (ans != JOptionPane.YES_OPTION) {
+                publicDetailField.requestFocusInWindow();
+                return;
+            }
+        }
         String id = service.nextItemId();
 
         Item newItem = switch (category) {
@@ -230,16 +249,26 @@ public class ItemRegisterPanel extends JPanel {
                     generalSubField.getText().trim(), publicDetail, secret);
         };
 
+        newItem.setMoreColors(colors.subList(1, colors.size()));
+
+        List<LostFoundService.AlertMatch> alertMatches;
         try {
-            service.registerItem(newItem, photoZone.selectedPath());
+            alertMatches = service.registerItem(newItem, photoZone.selectedPath());
         } catch (LostFoundException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "등록 실패", JOptionPane.ERROR_MESSAGE);
             return;
         }
-        JOptionPane.showMessageDialog(this,
-                "[" + id + " / " + title + "] 등록이 완료되었습니다."
-                        + (newItem.getPhotoPath() != null ? "\n사진도 함께 저장되었습니다." : ""),
-                "등록 완료", JOptionPane.INFORMATION_MESSAGE);
+        String done = "[" + id + " / " + title + "] 등록이 완료되었습니다."
+                + (newItem.getPhotoPath() != null ? "\n사진도 함께 저장되었습니다." : "");
+        if (alertMatches.isEmpty()) {
+            JOptionPane.showMessageDialog(this, done, "등록 완료", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            // 연락처는 이 화면(누구나 볼 수 있음)에 보이지 않고, 관리자 권한 탭에서만 확인한다.
+            JOptionPane.showMessageDialog(this,
+                    done + "\n\n이 물건을 찾고 있는 분실 알림 신청이 " + alertMatches.size() + "건 있습니다."
+                            + "\n관리자 권한 탭의 [분실 알림 신청]에서 연락처를 확인해 연락해 주세요.",
+                    "등록 완료 · 맞는 분실 신청 있음", JOptionPane.WARNING_MESSAGE);
+        }
         resetForm();
         onItemRegistered.run();
     }
@@ -247,9 +276,9 @@ public class ItemRegisterPanel extends JPanel {
     private void resetForm() {
         titleField.setText("");
         categoryBox.setSelectedIndex(0);
-        colorBox.setSelectedIndex(0);
+        colorBox.setSelected(List.of());
         buildingBox.setSelectedIndex(0);
-        floorBox.setSelectedIndex(0);
+        FloorChoices.select(floorBox, 1);   // 대부분 1층부터라 기본값을 1층으로
         dateField.setText(LocalDate.now().toString());
         publicDetailField.setText("");
         secretField.setText("");

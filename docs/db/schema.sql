@@ -12,7 +12,7 @@ USE lostfound;
 CREATE TABLE IF NOT EXISTS found_items (
     id            VARCHAR(20)  NOT NULL PRIMARY KEY,
     item_type     VARCHAR(20)  NOT NULL,             -- ELECTRONICS / WALLET_CARD / BAG_CLOTHING / GENERAL
-    color         VARCHAR(20)  NOT NULL,             -- ItemColor enum 이름
+    color         VARCHAR(200) NOT NULL,             -- ItemColor enum 이름, 여러 색이면 쉼표로 (BLACK,WHITE)
     found_date    DATE         NOT NULL,
     building      VARCHAR(30)  NOT NULL,             -- Building enum 이름
     floor_no      INT          NOT NULL,             -- 지하는 음수
@@ -24,6 +24,22 @@ CREATE TABLE IF NOT EXISTS found_items (
     photo_path    VARCHAR(300) NOT NULL DEFAULT '',
     status        VARCHAR(20)  NOT NULL,             -- STORED / CHECKING / RETURNED / EXPIRED / DISPOSED
     updated_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) DEFAULT CHARSET = utf8mb4;
+
+-- 2-1. (선택) 분실 알림 신청 테이블 — MySqlLostAlertRepository.CREATE_TABLE과 같은 구조
+CREATE TABLE IF NOT EXISTS lost_alerts (
+    id              VARCHAR(20)  NOT NULL PRIMARY KEY,   -- ALERT-1, ALERT-2 ...
+    created_at      DATE         NOT NULL,               -- 30일이 지나면 프로그램 시작 시 삭제
+    category        VARCHAR(20)  NOT NULL,
+    color           VARCHAR(200) NOT NULL,               -- 여러 색이면 쉼표로 (BLACK,WHITE)
+    lost_date       VARCHAR(10)  NOT NULL DEFAULT '',    -- 모르면 빈 칸
+    building        VARCHAR(300) NOT NULL,               -- 여러 건물이면 쉼표로 (ENGINEERING,MAIN_HALL)
+    floor_no        VARCHAR(4)   NOT NULL DEFAULT '',    -- 모르면 빈 칸
+    detail_text     VARCHAR(500) NOT NULL DEFAULT '',    -- 마스킹된 세부 설명
+    contact         VARCHAR(100) NOT NULL,               -- 개인정보: 관리자 화면에서만 표시
+    status          VARCHAR(20)  NOT NULL,               -- WAITING / MATCHED
+    matched_item_id VARCHAR(20)  NOT NULL DEFAULT '',
+    matched_score   INT          NOT NULL DEFAULT 0
 ) DEFAULT CHARSET = utf8mb4;
 
 -- 3. 확인용 쿼리

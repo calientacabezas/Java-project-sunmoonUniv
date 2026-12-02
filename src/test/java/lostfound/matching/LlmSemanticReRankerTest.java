@@ -82,4 +82,12 @@ class LlmSemanticReRankerTest {
         assertTrue(new LlmSemanticReRanker(llm).rerank("x", List.of()).isEmpty());
         assertTrue(llm.received.isEmpty());
     }
+
+    @Test void 여러_색_물건은_재정렬_요청에도_모든_색이_들어간다() {
+        Item item = buds("A", ItemColor.BLACK, Building.ENGINEERING, 3, LocalDate.of(2026, 11, 22));
+        item.setMoreColors(List.of(ItemColor.WHITE));
+        String prompt = LlmSemanticReRanker.buildUserPrompt("버즈",
+                List.of(new MatchResult(item, 80, 0, 80, List.of(), "")));
+        assertTrue(prompt.contains("색상=검정/흰색"));
+    }
 }

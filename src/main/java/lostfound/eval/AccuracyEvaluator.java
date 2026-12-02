@@ -88,7 +88,7 @@ public class AccuracyEvaluator {
      * 같은 데이터로도 결과가 바뀌기 때문이다 (기준선 파서도 날짜를 추출하지 않음).
      */
     static SearchQuery withoutDate(SearchQuery q) {
-        return new SearchQuery(q.category(), q.color(), null, q.building(), q.floor(), q.detailText(), q.rawText());
+        return q.withoutDate();
     }
 
     private static List<String> ids(List<MatchResult> results) {
