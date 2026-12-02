@@ -21,12 +21,10 @@ import java.time.format.DateTimeParseException;
  */
 public class AlertRequestDialog extends JDialog {
 
-    private static final Integer[] FLOOR_OPTIONS = {0, 1, 2, 3, 4, 5, 6, 7, -1};
-
     private final JComboBox<Category> categoryBox = new JComboBox<>(Category.values());
     private final JComboBox<ItemColor> colorBox = new JComboBox<>(ItemColor.values());
     private final JComboBox<Building> buildingBox = new JComboBox<>(Building.values());
-    private final JComboBox<Integer> floorBox = new JComboBox<>(FLOOR_OPTIONS);
+    private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField lostDateField = new JTextField();
     private final JTextField detailField = new JTextField();
     private final JTextField contactField = new JTextField();
@@ -117,11 +115,11 @@ public class AlertRequestDialog extends JDialog {
         label(categoryBox, v -> ((Category) v).label());
         label(colorBox, v -> ((ItemColor) v).label());
         label(buildingBox, v -> ((Building) v).label());
-        label(floorBox, v -> { int f = (Integer) v; return f == 0 ? "모름" : f == -1 ? "지하 1층" : f + "층"; });
         categoryBox.setSelectedItem(q.category() == null ? Category.UNKNOWN : q.category());
         colorBox.setSelectedItem(q.color() == null ? ItemColor.UNKNOWN : q.color());
         buildingBox.setSelectedItem(q.building() == null ? Building.UNKNOWN : q.building());
-        floorBox.setSelectedItem(q.floor() == null ? 0 : q.floor());
+        FloorChoices.bind(buildingBox, floorBox, true);
+        FloorChoices.select(floorBox, q.floor());
         lostDateField.setText(q.lostDate() == null ? "" : q.lostDate().toString());
         lostDateField.putClientProperty("JTextField.placeholderText", "YYYY-MM-DD (모르면 비워 두기)");
         detailField.setText(q.detailText() == null ? "" : q.detailText());

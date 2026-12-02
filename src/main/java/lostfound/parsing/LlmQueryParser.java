@@ -37,6 +37,8 @@ public class LlmQueryParser implements QueryParser {
                 - category: ELECTRONICS, WALLET_CARD, BAG_CLOTHING, GENERAL, UNKNOWN
                 - color: WHITE, BLACK, GRAY, SILVER, RED, PINK, ORANGE, YELLOW, BLUE, NAVY, GREEN, PURPLE, BROWN, BEIGE, UNKNOWN
                 - building: ENGINEERING(공학관), LIBRARY(도서관), STUDENT_HALL(학생회관), MAIN_HALL(본관), HUMANITIES(인문관), NATURAL_SCIENCE(자연관), WONHWA(원화관), SPORTS_SCIENCE(스포츠과학관), GYMNASIUM(체육관), INDUSTRY_ACADEMY(산학협력관), ORANGE_CAFETERIA(오렌지식당), DORMITORY(기숙사), HEALTH_MEDICAL(보건의료관/평생교육원), UNKNOWN
+                - 기숙사(성화학숙)는 101동~108동으로 나뉜다. "104동"처럼 동 번호만 말해도 building은 DORMITORY이고, 동 번호는 detailText에 남겨라.
+                - 학교 밖 장소(역, 버스, 정류장 등)는 교내 건물이 아니므로 building은 UNKNOWN으로 둬라.
                 - floor: 정수 (지하1층은 -1, 층수 언급이 없으면 null)
                 - lostDate: "YYYY-MM-DD" 또는 언급 없으면 null
                 - detailText: 물품의 브랜드, 모델명, 특징 키워드 요약 문자열

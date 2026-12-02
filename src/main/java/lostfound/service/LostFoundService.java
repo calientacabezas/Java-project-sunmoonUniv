@@ -80,6 +80,15 @@ public class LostFoundService {
                 : defaultScoringRules();
     }
 
+    private static final java.util.regex.Pattern DORM_DONG = java.util.regex.Pattern.compile("(?<![0-9])(10[1-8])\\s*동");
+
+    /** 글에서 기숙사 동 번호("104동")를 찾는다. 없으면 null. */
+    static String dormDong(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = DORM_DONG.matcher(text);
+        return m.find() ? m.group(1) + "동" : null;
+    }
+
     /** 날짜 규칙 배점: 차이(습득일 − 분실일)별 점수. 계획서의 "날짜 오차 계산"을 구현한 부분. */
     public static final int DATE_MAX = 15;
 
@@ -121,7 +130,16 @@ public class LostFoundService {
                         return new ScoreDetail("건물", 0, 15, false, "건물 미지정(분모 제외)");
                     }
                     if (item.getBuilding() == query.building()) {
-                        return new ScoreDetail("건물", 15, 15, true, "건물 일치(" + item.getBuilding().label() + ") +15");
+                        // 기숙사는 동을 나누지 않으므로, 양쪽 모두 동 번호가 있고 다르면 인접 건물처럼 부분 점수
+                        String itemDong = dormDong(item.getTitle() + " " + item.getPublicDetail());
+                        String queryDong = dormDong(query.detailText() + " " + query.rawText());
+                        if (item.getBuilding() == Building.DORMITORY && itemDong != null && queryDong != null
+                                && !itemDong.equals(queryDong)) {
+                            return new ScoreDetail("건물", 8, 15, true, "같은 기숙사 다른 동(" + itemDong + ") +8");
+                        }
+                        String where = item.getBuilding() == Building.DORMITORY && itemDong != null
+                                ? "기숙사 " + itemDong : item.getBuilding().label();
+                        return new ScoreDetail("건물", 15, 15, true, "건물 일치(" + where + ") +15");
                     }
                     if (item.getBuilding().isAdjacent(query.building())) {
                         return new ScoreDetail("건물", 8, 15, true, "인접 건물(" + item.getBuilding().label() + ") +8");
@@ -134,7 +152,7 @@ public class LostFoundService {
                         return new ScoreDetail("층수", 0, 5, false, "층수 미지정(분모 제외)");
                     }
                     if (item.getFloor() == query.floor()) {
-                        String floorStr = item.getFloor() == -1 ? "지하 1층" : item.getFloor() + "층";
+                        String floorStr = Building.floorText(item.getFloor());   // 지하 2층(자연관)까지 표시
                         return new ScoreDetail("층수", 5, 5, true, "층수 일치(" + floorStr + ") +5");
                     }
                     return new ScoreDetail("층수", 0, 5, true, "층수 불일치 +0");
@@ -536,18 +554,17 @@ public class LostFoundService {
         else if (text.contains("체육관")) building = Building.GYMNASIUM;
         else if (text.contains("산학협력관") || text.contains("산학관")) building = Building.INDUSTRY_ACADEMY;
         else if (text.contains("오렌지식당") || text.contains("오렌지")) building = Building.ORANGE_CAFETERIA;
-        else if (text.contains("기숙사") || text.contains("생활관") || text.contains("성화학숙")) building = Building.DORMITORY;
+        else if (text.contains("기숙사") || text.contains("생활관") || text.contains("성화학숙")
+                || text.matches("(?s).*(?<![0-9])10[1-8]\\s*동.*")) building = Building.DORMITORY;   // 기숙사 101~108동
         else if (text.contains("보건의료관") || text.contains("평생교육원") || text.contains("보건관")) building = Building.HEALTH_MEDICAL;
 
+        // "32층"이 "2층"으로 잘못 읽히지 않도록 앞에 숫자가 없는 한 자리 층만 인정한다
         Integer floor = null;
-        if (text.contains("지하 1층") || text.contains("지하1층")) floor = -1;
-        else if (text.contains("1층")) floor = 1;
-        else if (text.contains("2층")) floor = 2;
-        else if (text.contains("3층")) floor = 3;
-        else if (text.contains("4층")) floor = 4;
-        else if (text.contains("5층")) floor = 5;
-        else if (text.contains("6층")) floor = 6;
-        else if (text.contains("7층")) floor = 7;
+        java.util.regex.Matcher fm = java.util.regex.Pattern.compile("(지하\\s*)?(?<![0-9])(1[0-4]|[1-9])\\s*층").matcher(text);
+        if (fm.find()) {
+            int f = Integer.parseInt(fm.group(2));
+            floor = fm.group(1) != null ? (f <= 2 ? -f : null) : f;   // 지하는 2층까지 (자연관)
+        }
 
         LocalDate date = null;
         if (text.contains("오늘")) date = LocalDate.now();

@@ -5,6 +5,7 @@ import lostfound.domain.Category;
 import lostfound.domain.ItemColor;
 import lostfound.matching.MatchResult;
 import lostfound.matching.SearchQuery;
+import lostfound.parsing.ScopeChecker;
 import lostfound.service.LostFoundService;
 
 import javax.swing.*;
@@ -21,19 +22,21 @@ import java.util.function.BiConsumer;
  */
 public class SearchMatchPanel extends JPanel {
 
-    private static final Integer[] FLOOR_OPTIONS = {0, 1, 2, 3, 4, 5, 6, 7, -1};
 
     private final LostFoundService service;
     /** 결과와 검색 조건을 함께 넘긴다 (전체 목록이면 조건은 null). */
     private final BiConsumer<List<MatchResult>, SearchQuery> onMatchCompleted;
 
     private final JTextArea naturalInputArea = new JTextArea(4, 42);
+    // 교내 범위 밖(학교 밖 장소, 없는 층)을 말했을 때 띄우는 안내
+    private final Theme.RoundedPanel scopeBanner = new Theme.RoundedPanel(Theme.DANGER_SOFT, new Color(0xF5C2C2));
+    private final JTextArea scopeLabel = new JTextArea();
     private final JLabel maskedPreviewLabel = new JLabel("개인정보 보호: 전화번호·학번·카드번호·이메일은 AI에 보내기 전에 [MASKED]로 가립니다.");
 
     private final JComboBox<Category> categoryBox = new JComboBox<>(Category.values());
     private final JComboBox<ItemColor> colorBox = new JComboBox<>(ItemColor.values());
     private final JComboBox<Building> buildingBox = new JComboBox<>(Building.values());
-    private final JComboBox<Integer> floorBox = new JComboBox<>(FLOOR_OPTIONS);
+    private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField dateField = new JTextField(12);
     private final JTextField detailField = new JTextField(22);
 
@@ -111,14 +114,29 @@ public class SearchMatchPanel extends JPanel {
         under.setOpaque(false);
         under.add(examples);
         under.add(maskedPreviewLabel);
-        inputBody.add(under, BorderLayout.SOUTH);
+        scopeLabel.setFont(Theme.font(Font.BOLD, 13));
+        scopeLabel.setForeground(Theme.DANGER);
+        scopeLabel.setEditable(false);
+        scopeLabel.setFocusable(false);
+        scopeLabel.setLineWrap(true);
+        scopeLabel.setWrapStyleWord(true);
+        scopeLabel.setOpaque(false);
+        scopeBanner.setLayout(new BorderLayout());
+        scopeBanner.setBorder(new EmptyBorder(10, 14, 10, 14));
+        scopeBanner.add(scopeLabel, BorderLayout.CENTER);
+        scopeBanner.setVisible(false);
+        JPanel underAll = new JPanel(new BorderLayout(0, 8));
+        underAll.setOpaque(false);
+        underAll.add(under, BorderLayout.CENTER);
+        underAll.add(scopeBanner, BorderLayout.SOUTH);
+        inputBody.add(underAll, BorderLayout.SOUTH);
         JPanel inputCard = Theme.card("1  설명 입력", inputBody);
 
         // 2단계: 추출 조건 확인 카드
         categoryBox.setSelectedItem(Category.UNKNOWN);
         colorBox.setSelectedItem(ItemColor.UNKNOWN);
         buildingBox.setSelectedItem(Building.UNKNOWN);
-        floorBox.setSelectedItem(0);
+        FloorChoices.select(floorBox, null);
         dateField.putClientProperty("JTextField.placeholderText", "모르면 비워 두세요 (YYYY-MM-DD)");
 
         JPanel confirmGrid = new JPanel(new GridBagLayout());
@@ -166,10 +184,7 @@ public class SearchMatchPanel extends JPanel {
         buildingBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
-        floorBox.setRenderer((list, val, idx, sel, focus) -> {
-            String text = (val == null || val == 0) ? "모름" : (val == -1 ? "지하 1층" : val + "층");
-            return new DefaultListCellRenderer().getListCellRendererComponent(list, text, idx, sel, focus);
-        });
+        FloorChoices.bind(buildingBox, floorBox, true);   // 건물에 맞는 층만 보이게
     }
 
     private void addPair(JPanel panel, GridBagConstraints gbc, int row,
@@ -233,9 +248,30 @@ public class SearchMatchPanel extends JPanel {
         if (q.category() != null) categoryBox.setSelectedItem(q.category());
         if (q.color() != null) colorBox.setSelectedItem(q.color());
         if (q.building() != null) buildingBox.setSelectedItem(q.building());
-        floorBox.setSelectedItem(q.floor() == null ? 0 : q.floor());
+        // 없는 층(예: 32층)은 선택 목록에 없으므로 "모름"으로 두고 아래 안내로 이유를 알린다
+        List<ScopeChecker.ScopeWarning> scope = ScopeChecker.check(outcome.maskedText(), q);
+        boolean floorWarned = scope.stream().anyMatch(w -> w.kind() == ScopeChecker.Kind.NO_SUCH_FLOOR);
+        boolean validFloor = q.floor() != null && !floorWarned && ScopeChecker.isValidFloor(q.building(), q.floor());
+        FloorChoices.select(floorBox, validFloor ? q.floor() : null);
+        showScopeWarnings(scope);
         dateField.setText(q.lostDate() != null ? q.lostDate().toString() : "");
         if (q.detailText() != null) detailField.setText(q.detailText());
+    }
+
+    /** 교내 범위 밖 안내 (여러 개면 줄을 나눠 보여 준다). 없으면 숨긴다. */
+    private void showScopeWarnings(List<ScopeChecker.ScopeWarning> warnings) {
+        if (warnings.isEmpty()) {
+            scopeBanner.setVisible(false);
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        for (ScopeChecker.ScopeWarning w : warnings) {
+            if (text.length() > 0) text.append('\n');
+            text.append(w.message());
+        }
+        scopeLabel.setText(text.toString());
+        scopeBanner.setVisible(true);
+        revalidate();
     }
 
     /** 처리 중에는 버튼을 막아 중복 호출을 방지하고, 안내 문구를 보여 준다. */

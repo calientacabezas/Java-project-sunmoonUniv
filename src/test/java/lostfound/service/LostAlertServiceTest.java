@@ -66,6 +66,32 @@ class LostAlertServiceTest {
         assertTrue(LostFoundService.isLowConfidence(List.of(reranked)));
     }
 
+    @Test void 오프라인_파서는_32층을_2층으로_읽지_않는다() {
+        LostFoundService service = emptyService();
+        assertNull(service.parseRuleOnly("공학관에 32층에서 노트북 충전기").floor());
+        assertEquals(Integer.valueOf(3), service.parseRuleOnly("공학관 3층").floor());
+        assertEquals(Integer.valueOf(-1), service.parseRuleOnly("도서관 지하 1층").floor());
+        assertEquals(Integer.valueOf(12), service.parseRuleOnly("본관 12층").floor());
+        assertEquals(Integer.valueOf(-2), service.parseRuleOnly("자연관 지하 2층").floor());
+    }
+
+    @Test void 기숙사_동_번호는_기숙사로_인식한다() {
+        LostFoundService service = emptyService();
+        assertEquals(Building.DORMITORY, service.parseRuleOnly("104동 3층에서 우산 잃어버렸어요").building());
+        assertEquals(Building.UNKNOWN, service.parseRuleOnly("2104동 아파트").building());
+    }
+
+    @Test void 기숙사_동_번호가_같은_물건이_위로_온다() {
+        LostFoundService service = new LostFoundService(new InMemoryItemRepository(List.of(
+                new lostfound.domain.GeneralItem("ITEM-1", ItemColor.BLUE, LocalDate.of(2026, 11, 20), Building.DORMITORY, 3,
+                        "장우산", "우산", "105동 3층 휴게실", "손잡이 이름표"),
+                new lostfound.domain.GeneralItem("ITEM-2", ItemColor.BLUE, LocalDate.of(2026, 11, 20), Building.DORMITORY, 3,
+                        "장우산", "우산", "104동 3층 휴게실", "손잡이 스티커"))), null);
+        SearchQuery q = service.parseRuleOnly("104동 3층에서 파란 우산 잃어버렸어요");
+        assertEquals(Building.DORMITORY, q.building());
+        assertEquals("ITEM-2", service.searchRuleOnly(q).get(0).item().getId());
+    }
+
     @Test void 전체_목록은_경고_대상이_아니다() {
         LostFoundService service = new LostFoundService(new InMemoryItemRepository(
                 List.of(umbrella("ITEM-1", ItemColor.BLUE, Building.LIBRARY, 1))), null);

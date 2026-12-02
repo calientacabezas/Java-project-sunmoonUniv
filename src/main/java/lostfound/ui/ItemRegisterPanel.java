@@ -26,7 +26,6 @@ public class ItemRegisterPanel extends JPanel {
     private static final Building[] REGISTER_BUILDINGS = Arrays.stream(Building.values())
             .filter(b -> b != Building.UNKNOWN)
             .toArray(Building[]::new);
-    private static final Integer[] FLOORS = {1, 2, 3, 4, 5, 6, 7, -1};
 
     private final LostFoundService service;
     private final Runnable onItemRegistered;
@@ -35,7 +34,7 @@ public class ItemRegisterPanel extends JPanel {
     private final JComboBox<Category> categoryBox = new JComboBox<>(REGISTER_CATEGORIES);
     private final JComboBox<ItemColor> colorBox = new JComboBox<>(REGISTER_COLORS);
     private final JComboBox<Building> buildingBox = new JComboBox<>(REGISTER_BUILDINGS);
-    private final JComboBox<Integer> floorBox = new JComboBox<>(FLOORS);
+    private final JComboBox<Integer> floorBox = new JComboBox<>();
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 12);
     private final JTextField publicDetailField = new JTextField(28);
     private final JTextField secretField = new JTextField(28);
@@ -140,9 +139,12 @@ public class ItemRegisterPanel extends JPanel {
         buildingBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
-        floorBox.setRenderer((list, val, idx, sel, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(
-                        list, val == null ? "" : (val == -1 ? "지하 1층" : val + "층"), idx, sel, focus));
+        FloorChoices.bind(buildingBox, floorBox, false);   // 건물에 실제로 있는 층만 (기숙사는 14층까지)
+        // 기숙사는 동(101~108동)을 따로 나누지 않으므로, 동 번호를 공개 특징에 적도록 안내한다 (세부 특징 점수로 비교됨)
+        buildingBox.addActionListener(e -> publicDetailField.putClientProperty("JTextField.placeholderText",
+                buildingBox.getSelectedItem() == Building.DORMITORY
+                        ? "예: 104동 3층 휴게실 (기숙사는 동 번호를 꼭 적어 주세요)"
+                        : "예: 투명 하드케이스, 강의실 앞 책상 위"));
     }
 
     private void buildSubtypeCards() {
@@ -214,6 +216,16 @@ public class ItemRegisterPanel extends JPanel {
         Building building = (Building) buildingBox.getSelectedItem();
         int floor = (Integer) floorBox.getSelectedItem();
         String publicDetail = publicDetailField.getText().trim();
+        if (buildingBox.getSelectedItem() == Building.DORMITORY && !publicDetail.matches("(?s).*10[1-8]\\s*동.*")) {
+            int ans = JOptionPane.showConfirmDialog(this,
+                    "기숙사는 동(101~108동)을 구분하지 않아, 공개 특징에 적은 동 번호로 찾는 사람과 비교합니다.\n"
+                            + "동 번호 없이 등록할까요? (아니요를 누르면 돌아가서 \"104동 3층\"처럼 적을 수 있어요)",
+                    "기숙사 동 번호 확인", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (ans != JOptionPane.YES_OPTION) {
+                publicDetailField.requestFocusInWindow();
+                return;
+            }
+        }
         String id = service.nextItemId();
 
         Item newItem = switch (category) {
@@ -258,7 +270,7 @@ public class ItemRegisterPanel extends JPanel {
         categoryBox.setSelectedIndex(0);
         colorBox.setSelectedIndex(0);
         buildingBox.setSelectedIndex(0);
-        floorBox.setSelectedIndex(0);
+        FloorChoices.select(floorBox, 1);   // 대부분 1층부터라 기본값을 1층으로
         dateField.setText(LocalDate.now().toString());
         publicDetailField.setText("");
         secretField.setText("");
