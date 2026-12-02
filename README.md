@@ -16,6 +16,7 @@ LLM API와 하이브리드 유사도 알고리즘으로 습득물과 분실자�
 | 점수 근거 | 결과마다 "종류 일치 +35, 같은 계열 색상 +10" 등 추천 이유 표시 |
 | 개인정보 보호 | 외부 API 전송 전 전화번호·학번·카드번호·이메일·이름을 `[MASKED]` 처리 |
 | 회수 승인 | 비공개 특징은 관리자 확인 창에서만 표시, 승인 시 반환 완료·검색 제외, 불일치 시 보관 중으로 복귀 |
+| 분실 알림 | 1위도 조건과 충분히 맞지 않으면(85점 미만) "아직 등록되지 않았을 수 있어요" 경고 → 연락처를 남겨 알림 신청. 맞는 습득물이 등록되면 관리자 권한 탭에 표시되고 관리자가 연락. 연락처는 연락 완료 또는 30일 후 삭제 |
 | 화면 | 카드형 디자인, 사진 미리보기, 점수 배지·규칙별 점수 막대 (FlatLaf 테마) |
 | 장애 대응 | API 키 없음·네트워크 장애 시 선택형 입력과 규칙 점수만으로 계속 동작 |
 
@@ -66,7 +67,7 @@ src/main/java/lostfound/
 ├─ parsing/     QueryParser (Keyword / LLM), ExtractionValidator
 ├─ llm/         LlmClient, FakeLlmClient, 실제 클라이언트, 캐시
 ├─ privacy/     PiiMasker (외부 전송 전 개인정보 마스킹)
-├─ repository/  ItemRepository (InMemory / TextFile)
+├─ repository/  ItemRepository·LostAlertRepository (MySQL / TextFile / InMemory), RepositoryFactory
 ├─ eval/        정확도 비교 실험 (상위 3개 포함률)
 └─ exception/   사용자 정의 예외
 src/main/resources/prompts/   LLM 프롬프트 (버전별 파일)
@@ -92,4 +93,5 @@ docs/          일정, 설계, 실험, 기여 규칙
 - [아키텍처와 LLM 파이프라인](docs/ARCHITECTURE.md)
 - [정확도 비교 실험](docs/EXPERIMENT.md)
 - [개인정보 마스킹 규칙](docs/PRIVACY.md)
+- [분실 알림 신청과 경고 기준 점수](docs/ALERTS.md)
 - [건물·색상·동의어 표](docs/DATA_TABLES.md)

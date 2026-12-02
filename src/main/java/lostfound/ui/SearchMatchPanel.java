@@ -13,7 +13,7 @@ import java.awt.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /**
  * 2번 탭: 자연어 입력 → 개인정보 마스킹 & 조건 추출 → 사용자 확인 → 하이브리드 매칭 실행.
@@ -24,7 +24,8 @@ public class SearchMatchPanel extends JPanel {
     private static final Integer[] FLOOR_OPTIONS = {0, 1, 2, 3, 4, 5, 6, 7, -1};
 
     private final LostFoundService service;
-    private final Consumer<List<MatchResult>> onMatchCompleted;
+    /** 결과와 검색 조건을 함께 넘긴다 (전체 목록이면 조건은 null). */
+    private final BiConsumer<List<MatchResult>, SearchQuery> onMatchCompleted;
 
     private final JTextArea naturalInputArea = new JTextArea(4, 42);
     private final JLabel maskedPreviewLabel = new JLabel("개인정보 보호: 전화번호·학번·카드번호·이메일은 AI에 보내기 전에 [MASKED]로 가립니다.");
@@ -49,7 +50,7 @@ public class SearchMatchPanel extends JPanel {
 
     private String lastMaskedRawText = "";
 
-    public SearchMatchPanel(LostFoundService service, Consumer<List<MatchResult>> onMatchCompleted) {
+    public SearchMatchPanel(LostFoundService service, BiConsumer<List<MatchResult>, SearchQuery> onMatchCompleted) {
         this.service = service;
         this.onMatchCompleted = onMatchCompleted;
 
@@ -142,7 +143,7 @@ public class SearchMatchPanel extends JPanel {
         add(cards, BorderLayout.CENTER);
 
         // 실행 버튼
-        allListBtn.addActionListener(e -> onMatchCompleted.accept(service.listAllMatchable()));
+        allListBtn.addActionListener(e -> onMatchCompleted.accept(service.listAllMatchable(), null));
         matchBtn.addActionListener(e -> handleSearch());
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionPanel.setOpaque(false);
@@ -289,7 +290,7 @@ public class SearchMatchPanel extends JPanel {
             @Override
             protected void done() {
                 try {
-                    onMatchCompleted.accept(get());
+                    onMatchCompleted.accept(get(), query);
                     maskedPreviewLabel.setText("매칭 완료: 3번 탭에서 결과를 확인하세요.");
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(SearchMatchPanel.this,

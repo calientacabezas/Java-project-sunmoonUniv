@@ -5,13 +5,18 @@ import lostfound.llm.LlmClient;
 import lostfound.matching.*;
 import lostfound.parsing.QueryParser;
 import lostfound.privacy.PiiMasker;
+import lostfound.exception.LostFoundException;
+import lostfound.repository.InMemoryLostAlertRepository;
 import lostfound.repository.ItemRepository;
+import lostfound.repository.LostAlertRepository;
 import lostfound.repository.PhotoStorage;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -22,6 +27,24 @@ public class LostFoundService {
     public record ParseOutcome(String maskedText, int maskedCount, SearchQuery query,
                                boolean usedLlm, String errorMessage) {}
 
+    /** 새로 등록된 습득물과 맞은 분실 알림 신청 1건. */
+    public record AlertMatch(LostAlert alert, Item item, int score) {}
+
+    /**
+     * 신뢰 기준 점수. 1위의 경고 판단 점수(confidenceScore)가 이보다 낮으면 "찾는 물건이 아직 없을 수 있다"고 안내하고,
+     * 새 습득물이 분실 알림 신청과 이 점수 이상으로 맞으면 관리자에게 알린다.
+     * 근거(평가 검색어 30개, 조건을 정확히 뽑았다고 가정): 정답이 있을 때 1위 점수는 모두 88점 이상,
+     * 정답 물건을 뺐을 때 1위 점수는 51~94점(중앙값 71점). 85점이면 정답이 있는 경우 경고 0건,
+     * 정답이 없는 경우 30건 중 24건(80%)에서 경고한다. (docs/ALERTS.md)
+     */
+    public static final int CONFIDENCE_THRESHOLD = 85;
+
+    /** 분실 알림 신청 보관 기간. 지나면 연락처와 함께 신청을 지운다. */
+    public static final int ALERT_KEEP_DAYS = 30;
+
+    private static final Pattern PHONE = Pattern.compile("^0\\d{1,2}-?\\d{3,4}-?\\d{4}$");
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+
     private final ItemRepository repository;
     private final LlmClient llmClient;
     private final QueryParser llmQueryParser;
@@ -30,6 +53,7 @@ public class LostFoundService {
     private final List<ScoringRule> scoringRules;
     private final AtomicInteger idSequence = new AtomicInteger(100);
     private final PhotoStorage photoStorage = new PhotoStorage();
+    private LostAlertRepository alertRepository = new InMemoryLostAlertRepository();
     private boolean forceOfflineOverride = false;
 
     public LostFoundService(ItemRepository repository, LlmClient llmClient) {
@@ -182,20 +206,160 @@ public class LostFoundService {
         return candidate;
     }
 
-    /** 1. 습득물 등록 */
-    public void registerItem(Item item) {
+    /** 분실 알림 신청 저장소를 바꾼다 (시작할 때 RepositoryFactory가 고른 것). 기본값은 메모리 저장. */
+    public void useAlertRepository(LostAlertRepository alertRepository) {
+        this.alertRepository = alertRepository;
+    }
+
+    /**
+     * 1. 습득물 등록. 등록한 뒤 대기 중인 분실 알림 신청과 비교해 맞는 신청을 돌려준다
+     * (화면은 건수만 알리고, 연락처는 관리자 권한 탭에서만 보여 준다).
+     */
+    public List<AlertMatch> registerItem(Item item) {
         repository.save(item);
+        return matchAlertsFor(item);
     }
 
     /**
      * 1-1. 사진과 함께 습득물 등록. 사진은 먼저 검사·복사하고, 실패하면 등록하지 않는다 (예외 메시지를 화면에 표시).
      * photoSource가 null이면 사진 없이 등록한다.
      */
-    public void registerItem(Item item, Path photoSource) {
+    public List<AlertMatch> registerItem(Item item, Path photoSource) {
         if (photoSource != null) {
             item.setPhotoPath(photoStorage.store(item.getId(), photoSource));
         }
         repository.save(item);
+        return matchAlertsFor(item);
+    }
+
+    // ── 분실 알림 신청 (F9 자동 재매칭, 관리자 알림 방식) ─────────────────────
+
+    /**
+     * 검색 결과가 미덥지 않은지: 결과가 없거나 1위 최종 점수가 기준 점수보다 낮으면 true.
+     * 조건 없이 전체 목록을 볼 때(점수 근거가 없는 결과)는 판단하지 않는다.
+     */
+    public static boolean isLowConfidence(List<MatchResult> results) {
+        if (results == null || results.isEmpty()) return true;
+        MatchResult top = results.get(0);
+        if (top.details().isEmpty()) return false;
+        return confidenceScore(top) < CONFIDENCE_THRESHOLD;
+    }
+
+    /**
+     * 경고 판단용 점수. 화면의 최종 점수와 같되 날짜 점수만 뺀다.
+     * 습득물은 잃어버린 뒤 몇 주 지나 등록될 수 있어, 날짜가 멀다는 이유만으로 정답에 경고가 뜨지 않게 하려는 것이다
+     * (기준 점수를 정한 실험과 알림 매칭도 날짜를 빼고 계산한다). AI 의미 점수가 있으면 같은 비율(0.8 : 0.2)로 섞는다.
+     */
+    public static int confidenceScore(MatchResult r) {
+        int earned = 0;
+        int max = 0;
+        for (ScoreDetail d : r.details()) {
+            if (d.comparable() && !"날짜".equals(d.ruleName())) {
+                earned += d.earned();
+                max += d.max();
+            }
+        }
+        int ruleNoDate = max == 0 ? 0 : (int) Math.round(earned * 100.0 / max);
+        boolean reranked = r.semanticScore() > 0 || r.finalScore() != r.ruleScore();
+        return reranked
+                ? (int) Math.round(ruleNoDate * LlmSemanticReRanker.RULE_WEIGHT + r.semanticScore() * LlmSemanticReRanker.SEMANTIC_WEIGHT)
+                : ruleNoDate;
+    }
+
+    /**
+     * 분실 알림을 신청한다. 연락처는 개인정보이므로 수집 동의가 있어야 하고, LLM으로는 보내지 않는다.
+     * @throws LostFoundException 동의가 없거나, 연락처 형식이 틀리거나, 찾는 물건의 단서가 없을 때
+     */
+    public LostAlert registerAlert(SearchQuery query, String contact, boolean consent, LocalDate today) {
+        if (!consent) {
+            throw new LostFoundException("연락처 수집에 동의해야 알림을 신청할 수 있어요.");
+        }
+        String c = contact == null ? "" : contact.trim();
+        if (!PHONE.matcher(c).matches() && !EMAIL.matcher(c).matches()) {
+            throw new LostFoundException("연락처는 휴대폰 번호(예: 010-1234-5678)나 이메일 형식으로 입력해 주세요.");
+        }
+        boolean hasClue = (query.category() != null && query.category() != Category.UNKNOWN)
+                || (query.detailText() != null && !query.detailText().isBlank());
+        if (!hasClue) {
+            throw new LostFoundException("찾는 물건의 종류나 특징이 있어야 알림을 신청할 수 있어요.");
+        }
+        // 세부 설명은 이미 마스킹된 검색 문장에서 온 것이지만, 한 번 더 가려서 저장한다.
+        SearchQuery safe = new SearchQuery(query.category(), query.color(), query.lostDate(), query.building(),
+                query.floor(), maskText(query.detailText()), maskText(query.rawText()));
+        LostAlert alert = LostAlert.fromQuery(nextAlertId(), today, safe, c);
+        alertRepository.save(alert);
+        return alert;
+    }
+
+    /**
+     * 새 습득물을 대기 중·매칭된 신청과 비교한다. 검색과 같은 점수 규칙을 쓰되,
+     * 습득물은 잃어버린 뒤 며칠~몇 주가 지나 등록될 수 있으므로 날짜 점수는 빼고,
+     * 분실일보다 이틀 이상 먼저 주운 물건만 제외한다.
+     */
+    public List<AlertMatch> matchAlertsFor(Item item) {
+        List<AlertMatch> matches = new ArrayList<>();
+        if (!item.isMatchable()) return matches;
+        for (LostAlert alert : alertRepository.findAll()) {
+            LocalDate lost = alert.getLostDate();
+            if (lost != null && item.getFoundDate() != null && item.getFoundDate().isBefore(lost.minusDays(1))) {
+                continue;
+            }
+            SearchQuery q = alert.toQuery();
+            SearchQuery noDate = new SearchQuery(q.category(), q.color(), null, q.building(), q.floor(),
+                    q.detailText(), q.rawText());
+            int score = calculateNormalizedRuleScore(evaluateRules(item, noDate));
+            if (score >= CONFIDENCE_THRESHOLD) {
+                alert.markMatched(item.getId(), score);
+                alertRepository.save(alert);
+                matches.add(new AlertMatch(alert, item, score));
+            }
+        }
+        return matches;
+    }
+
+    /** 관리자 목록: 맞는 물건이 등록된 신청을 먼저, 그 안에서는 최근 신청 순. */
+    public List<LostAlert> listAlerts() {
+        List<LostAlert> list = new ArrayList<>(alertRepository.findAll());
+        list.sort(Comparator.comparing((LostAlert a) -> a.getStatus() != AlertStatus.MATCHED)
+                .thenComparing(LostAlert::getCreatedAt, Comparator.reverseOrder())
+                .thenComparing(LostAlert::getId));
+        return list;
+    }
+
+    /** 관리자 목록에서 맞는 습득물 이름을 보여 줄 때 쓴다. */
+    public java.util.Optional<Item> findItem(String itemId) {
+        return repository.findById(itemId);
+    }
+
+    /** 맞는 물건이 등록되어 아직 연락하지 않은 신청 수 (관리자 버튼 표시용). */
+    public long countMatchedAlerts() {
+        return alertRepository.findAll().stream().filter(a -> a.getStatus() == AlertStatus.MATCHED).count();
+    }
+
+    /** 관리자가 연락을 마쳤거나 신청자가 취소함: 연락처를 남기지 않도록 신청을 지운다. */
+    public void completeAlert(String alertId) {
+        alertRepository.delete(alertId);
+    }
+
+    /** 보관 기간(30일)이 지난 신청을 지우고 지운 건수를 돌려준다. 프로그램 시작 때 부른다. */
+    public int purgeExpiredAlerts(LocalDate today) {
+        int removed = 0;
+        for (LostAlert a : alertRepository.findAll()) {
+            if (a.getCreatedAt().plusDays(ALERT_KEEP_DAYS).isBefore(today)) {
+                alertRepository.delete(a.getId());
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    private String nextAlertId() {
+        int n = alertRepository.findAll().size();
+        String candidate;
+        do {
+            candidate = "ALERT-" + (++n);
+        } while (alertRepository.findById(candidate).isPresent());
+        return candidate;
     }
 
     /** 2. 개인정보 마스킹 후 자연어 → SearchQuery 변환 (온라인 시 LLM API 호출, 장애 시 규칙 파서 자동 폴백) */

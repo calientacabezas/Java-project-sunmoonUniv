@@ -10,6 +10,7 @@ import java.awt.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * 1번 탭: 습득물 등록 화면. 종류에 따라 Item 하위 클래스 4종 중 하나를 만들고, 사진을 첨부할 수 있다.
@@ -230,16 +231,24 @@ public class ItemRegisterPanel extends JPanel {
                     generalSubField.getText().trim(), publicDetail, secret);
         };
 
+        List<LostFoundService.AlertMatch> alertMatches;
         try {
-            service.registerItem(newItem, photoZone.selectedPath());
+            alertMatches = service.registerItem(newItem, photoZone.selectedPath());
         } catch (LostFoundException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "등록 실패", JOptionPane.ERROR_MESSAGE);
             return;
         }
-        JOptionPane.showMessageDialog(this,
-                "[" + id + " / " + title + "] 등록이 완료되었습니다."
-                        + (newItem.getPhotoPath() != null ? "\n사진도 함께 저장되었습니다." : ""),
-                "등록 완료", JOptionPane.INFORMATION_MESSAGE);
+        String done = "[" + id + " / " + title + "] 등록이 완료되었습니다."
+                + (newItem.getPhotoPath() != null ? "\n사진도 함께 저장되었습니다." : "");
+        if (alertMatches.isEmpty()) {
+            JOptionPane.showMessageDialog(this, done, "등록 완료", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            // 연락처는 이 화면(누구나 볼 수 있음)에 보이지 않고, 관리자 권한 탭에서만 확인한다.
+            JOptionPane.showMessageDialog(this,
+                    done + "\n\n이 물건을 찾고 있는 분실 알림 신청이 " + alertMatches.size() + "건 있습니다."
+                            + "\n관리자 권한 탭의 [분실 알림 신청]에서 연락처를 확인해 연락해 주세요.",
+                    "등록 완료 · 맞는 분실 신청 있음", JOptionPane.WARNING_MESSAGE);
+        }
         resetForm();
         onItemRegistered.run();
     }

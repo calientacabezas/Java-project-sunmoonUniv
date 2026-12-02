@@ -3,6 +3,7 @@ package lostfound.ui;
 import lostfound.domain.Item;
 import lostfound.matching.MatchResult;
 import lostfound.matching.ScoreDetail;
+import lostfound.matching.SearchQuery;
 import lostfound.service.LostFoundService;
 
 import javax.swing.*;
@@ -34,6 +35,13 @@ public class MatchResultPanel extends JPanel {
     private final DefaultTableModel tableModel;
     private final JTable resultTable;
     private final JLabel summaryLabel = Theme.muted("");
+    // 찾은 결과 탭: 1위 점수가 낮을 때 띄우는 경고와 분실 알림 신청 버튼
+    private final Theme.RoundedPanel warningBanner = new Theme.RoundedPanel(Theme.DANGER_SOFT, new Color(0xF5C2C2));
+    private final JLabel warningTitle = new JLabel(" ");
+    private final JLabel warningSub = Theme.muted(" ");
+    private SearchQuery lastQuery;
+    // 관리자 권한 탭: 분실 알림 신청 목록 버튼
+    private final Theme.RoundButton alertsBtn = Theme.ghostButton("분실 알림 신청");
 
     // 상세 영역 (긴 제목·배지·설명이 잘리지 않도록 자동 줄바꿈 컴포넌트 사용)
     private final JLabel photoLabel = new JLabel("", SwingConstants.CENTER);
@@ -64,11 +72,24 @@ public class MatchResultPanel extends JPanel {
 
         JPanel heading = new JPanel(new BorderLayout(0, 4));
         heading.setOpaque(false);
-        JLabel title = new JLabel("찾은 결과");
+        JLabel title = new JLabel(allowApproval ? "관리자 권한 · 회수 승인" : "찾은 결과");
         title.setFont(Theme.HEADLINE);
         title.setForeground(Theme.TEXT);
         heading.add(title, BorderLayout.NORTH);
-        heading.add(summaryLabel, BorderLayout.SOUTH);
+        heading.add(summaryLabel, BorderLayout.CENTER);
+        if (allowApproval) {
+            alertsBtn.addActionListener(e -> {
+                AlertListDialog.open(this, service);
+                refreshAlertsButton();
+            });
+            JPanel titleRow = new JPanel(new BorderLayout());
+            titleRow.setOpaque(false);
+            titleRow.add(title, BorderLayout.WEST);
+            titleRow.add(alertsBtn, BorderLayout.EAST);
+            heading.add(titleRow, BorderLayout.NORTH);
+        } else {
+            heading.add(buildWarningBanner(), BorderLayout.SOUTH);
+        }
         add(heading, BorderLayout.NORTH);
 
         // ── 목록 ──
@@ -396,7 +417,16 @@ public class MatchResultPanel extends JPanel {
         return c;
     }
 
+    /** 조건 없이 전체 목록을 보여 줄 때 (경고를 띄우지 않음). */
     public void updateResults(List<MatchResult> results) {
+        updateResults(results, null);
+    }
+
+    /** 검색 결과를 보여 준다. query가 있으면 1위 점수를 보고 "아직 없을 수 있음" 경고를 판단한다. */
+    public void updateResults(List<MatchResult> results, SearchQuery query) {
+        this.lastQuery = query;
+        refreshWarning(results);
+        if (allowApproval) refreshAlertsButton();
         this.currentResults = results;
         tableModel.setRowCount(0);
         boolean listing = !results.isEmpty() && results.get(0).details().isEmpty();
@@ -424,6 +454,48 @@ public class MatchResultPanel extends JPanel {
         } else {
             clearDetail();
         }
+    }
+
+    private JComponent buildWarningBanner() {
+        warningTitle.setFont(Theme.font(Font.BOLD, 14));
+        warningTitle.setForeground(Theme.DANGER);
+        JPanel texts = new JPanel(new GridLayout(2, 1, 0, 2));
+        texts.setOpaque(false);
+        texts.add(warningTitle);
+        texts.add(warningSub);
+        Theme.RoundButton requestBtn = Theme.primaryButton("새 물건 알림 신청");
+        requestBtn.addActionListener(e -> AlertRequestDialog.open(this, service, lastQuery));
+        warningBanner.setLayout(new BorderLayout(12, 0));
+        warningBanner.setBorder(new EmptyBorder(10, 14, 10, 14));
+        warningBanner.add(texts, BorderLayout.CENTER);
+        warningBanner.add(requestBtn, BorderLayout.EAST);
+        warningBanner.setVisible(false);
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.setOpaque(false);
+        wrap.setBorder(new EmptyBorder(8, 0, 0, 0));
+        wrap.add(warningBanner, BorderLayout.CENTER);
+        return wrap;
+    }
+
+    /** 검색 결과가 없거나 1위 점수가 기준(85점)보다 낮으면 경고와 알림 신청 버튼을 보인다. */
+    private void refreshWarning(List<MatchResult> results) {
+        boolean show = !allowApproval && lastQuery != null && AlertRequestDialog.canRequest(lastQuery)
+                && LostFoundService.isLowConfidence(results);
+        if (show) {
+            warningTitle.setText(results.isEmpty()
+                    ? "조건에 맞는 물건이 아직 등록되지 않았어요."
+                    : "찾으시는 물건이 아직 등록되지 않았을 수 있어요.");
+            warningSub.setText(results.isEmpty()
+                    ? "알림을 신청하면 맞는 물건이 들어올 때 연락드려요."
+                    : "1위 물건도 말씀하신 조건과 충분히 맞지 않아요. 알림을 신청하면 맞는 물건이 들어올 때 연락드려요.");
+        }
+        warningBanner.setVisible(show);
+    }
+
+    private void refreshAlertsButton() {
+        long matched = service.countMatchedAlerts();
+        alertsBtn.setText(matched > 0 ? "분실 알림 신청 · 맞는 물건 " + matched + "건" : "분실 알림 신청");
+        alertsBtn.setForeground(matched > 0 ? Theme.DANGER : Theme.TEXT);
     }
 
     private void clearDetail() {

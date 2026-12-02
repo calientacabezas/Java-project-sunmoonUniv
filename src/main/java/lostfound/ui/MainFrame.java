@@ -57,9 +57,9 @@ public class MainFrame extends JFrame {
 
         resultPanel = new MatchResultPanel(service, this::reloadAllStoredItems, false);
         adminPanel = new MatchResultPanel(service, this::reloadAllStoredItems, true);
-        SearchMatchPanel searchPanel = new SearchMatchPanel(service, results -> {
-            resultPanel.updateResults(results);
-            adminPanel.updateResults(results);
+        SearchMatchPanel searchPanel = new SearchMatchPanel(service, (results, query) -> {
+            resultPanel.updateResults(results, query);
+            adminPanel.updateResults(results, query);
             tabbedPane.setSelectedIndex(2);
         });
         ItemRegisterPanel registerPanel = new ItemRegisterPanel(service, this::reloadAllStoredItems);
