@@ -17,16 +17,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 3번·4번 탭: 매칭 후보 목록(사진·점수 배지), 선택 물품 상세(큰 사진·규칙별 점수 막대), 관리자 회수 승인.
- * allowApproval=false이면 승인 카드를 숨기고 상세 정보 영역을 하단까지 확장한다.
+ * 3번·4번 탭: 매칭 후보 목록(사진·보관 장소·점수 배지), 선택 물품 상세(큰 사진·규칙별 점수 막대), 관리자 회수 승인.
+ * allowApproval=false이면 승인 카드를 숨기고 수령 안내 카드를 표시한다.
  */
 public class MatchResultPanel extends JPanel {
 
     private static final int THUMB = 52;
     private static final int PHOTO = 120;
     private static final String SECRET_HIDDEN_TEXT = "비공개 · 승인 버튼을 누르면 관리자 확인 창에만 표시됩니다";
-    /** 수령 안내에 표시할 보관 장소 이름. 실제 운영 부서가 정해지면 이 값만 바꾼다. */
-    static final String PICKUP_PLACE = "교내 분실물 보관처";
 
     private final LostFoundService service;
     private final Runnable onApprovalCompleted;
@@ -93,7 +91,7 @@ public class MatchResultPanel extends JPanel {
         add(heading, BorderLayout.NORTH);
 
         // ── 목록 ──
-        String[] cols = {"사진", "순위", "물품", "습득 위치", "점수", "추천 이유"};
+        String[] cols = {"사진", "순위", "물품", "습득 위치", "보관 장소", "점수", "추천 이유"};
         tableModel = new DefaultTableModel(cols, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
@@ -130,18 +128,18 @@ public class MatchResultPanel extends JPanel {
         header.setBorder(new MatteBorder(0, 0, 1, 0, Theme.BORDER));
         header.setPreferredSize(new Dimension(0, 36));
 
-        int[] widths = {THUMB + 20, 50, 210, 130, 80, 300};
+        int[] widths = {THUMB + 20, 46, 180, 110, 175, 74, 220};
         for (int i = 0; i < widths.length; i++) {
             resultTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         }
         resultTable.getColumnModel().getColumn(0).setMaxWidth(THUMB + 24);
-        resultTable.getColumnModel().getColumn(1).setMaxWidth(60);
-        resultTable.getColumnModel().getColumn(4).setMaxWidth(90);
+        resultTable.getColumnModel().getColumn(1).setMaxWidth(56);
+        resultTable.getColumnModel().getColumn(5).setMaxWidth(84);
 
         resultTable.setDefaultRenderer(Object.class, new BaseRenderer());
         resultTable.getColumnModel().getColumn(0).setCellRenderer(new PhotoRenderer());
         resultTable.getColumnModel().getColumn(2).setCellRenderer(new ItemRenderer());
-        resultTable.getColumnModel().getColumn(4).setCellRenderer(new ScoreRenderer());
+        resultTable.getColumnModel().getColumn(5).setCellRenderer(new ScoreRenderer());
     }
 
     /** 줄무늬 배경·선택 색·여백을 적용하는 기본 렌더러. */
@@ -150,8 +148,8 @@ public class MatchResultPanel extends JPanel {
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean focus, int row, int col) {
             JLabel l = (JLabel) super.getTableCellRendererComponent(t, v, sel, false, row, col);
             l.setBorder(new EmptyBorder(0, 10, 0, 10));
-            l.setForeground(col == 5 ? Theme.MUTED : Theme.TEXT);
-            l.setFont(col == 5 ? Theme.SMALL : Theme.BODY);
+            l.setForeground(col == 6 ? Theme.MUTED : (col == 4 ? Theme.PRIMARY_DARK : Theme.TEXT));
+            l.setFont(col == 6 ? Theme.SMALL : (col == 4 ? Theme.BODY_BOLD : Theme.BODY));
             l.setBackground(sel ? Theme.PRIMARY_SOFT : (row % 2 == 0 ? Color.WHITE : new Color(0xFAFBFD)));
             l.setHorizontalAlignment(col == 1 ? CENTER : LEFT);
             return l;
@@ -228,7 +226,6 @@ public class MatchResultPanel extends JPanel {
         info.add(Box.createVerticalStrut(4));
         info.add(left(publicDetailArea));
 
-        // 내용 길이에 맞춰 높이가 유동적으로 늘어나도록 설정
         JPanel top = new JPanel(new BorderLayout(12, 0)) {
             @Override
             public Dimension getMaximumSize() {
@@ -247,7 +244,6 @@ public class MatchResultPanel extends JPanel {
         detail.add(Box.createVerticalStrut(6));
         detail.add(left(reasonLabel));
 
-        // 내용이 길면 카드 안에서 스크롤
         JScrollPane detailScroll = new JScrollPane(detail,
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         detailScroll.setBorder(BorderFactory.createEmptyBorder());
@@ -261,7 +257,6 @@ public class MatchResultPanel extends JPanel {
         column.setPreferredSize(new Dimension(400, 0));
         column.add(detailCard, BorderLayout.CENTER);
 
-        // 관리자 권한 탭에서만 하단 승인 카드를 표시하고, 일반 결과 탭에서는 상세 카드가 끝까지 확장됨
         if (allowApproval) {
             JPanel approval = new JPanel(new GridBagLayout());
             approval.setOpaque(false);
@@ -278,9 +273,8 @@ public class MatchResultPanel extends JPanel {
             JPanel approvalCard = Theme.card("관리자 회수 승인", approval);
             column.add(approvalCard, BorderLayout.SOUTH);
         } else {
-            // 일반 결과 탭: 선택한 물건의 수령 안내 (경찰청 LOST112 습득물 상세내용 형식 참고)
             JTextArea tip = createWrapTextArea(Theme.SMALL, Theme.PRIMARY);
-            tip.setText("※ 창구에서 위의 관리 번호를 말하면 빨리 찾을 수 있어요. 관리자가 물건의 숨은 특징"
+            tip.setText("※ 해당 보관 장소에 방문해 위의 관리 번호를 말하면 빨리 찾을 수 있어요. 관리자가 물건의 숨은 특징"
                     + "(스티커, 안에 든 물건 등)을 여쭤보니 기억해 오세요.");
             JPanel pickup = new JPanel();
             pickup.setOpaque(false);
@@ -288,29 +282,25 @@ public class MatchResultPanel extends JPanel {
             pickup.add(left(pickupNoticeArea));
             pickup.add(Box.createVerticalStrut(10));
             pickup.add(left(tip));
-            pickupNoticeArea.setText("목록에서 물건을 선택하면 수령 방법이 표시됩니다.");
+            pickupNoticeArea.setText("목록에서 물건을 선택하면 보관 장소와 수령 방법이 표시됩니다.");
             column.add(Theme.card("찾으러 가기 전에", pickup), BorderLayout.SOUTH);
         }
 
         return column;
     }
 
-    /**
-     * 선택한 물건의 수령 안내 문구. 공개 정보만 쓰고 비공개 특징(secret)은 절대 넣지 않는다.
-     */
+    /** 선택한 물건의 실제 보관 장소를 포함한 수령 안내 문구. */
     static String pickupNotice(Item item) {
-        return PICKUP_PLACE + "에서는 [" + item.getFoundDate() + "] ["
+        return "현재 [" + item.getStorageLocation().label() + "]에서는 [" + item.getFoundDate() + "] 습득된 ["
                 + item.getCategory().label() + "/" + item.getTitle() + "(" + item.colorLabels() + ")]"
-                + "을(를) 습득해 보관하고 있습니다. 분실하신 분은 학생증 등 본인을 확인할 수 있는 신분증을 "
-                + "지참하여 보관처에 방문해 수령하시기 바랍니다.";
+                + "을(를) 보관하고 있습니다. 분실하신 분은 학생증 등 본인을 확인할 수 있는 신분증을 "
+                + "지참하여 해당 보관 장소에 방문해 수령하시기 바랍니다.";
     }
 
-    /**
-     * 상세 영역의 공개 정보를 항목별로 한 줄씩 만든다.
-     * 종류별 요약("브랜드: 삼성 / 모델: 버즈2 프로")은 " / " 기준으로 나눠 각각 한 줄로 보여 준다.
-     */
+    /** 상세 영역의 공개 정보 및 보관 장소를 항목별로 한 줄씩 만든다. */
     static String detailLines(Item item) {
-        StringBuilder sb = new StringBuilder("습득일: ").append(item.getFoundDate());
+        StringBuilder sb = new StringBuilder("보관 장소: ").append(item.getStorageLocation().label());
+        sb.append("\n습득일: ").append(item.getFoundDate());
         for (String part : item.specificSummary().split(" / ")) {
             if (!part.isBlank()) sb.append('\n').append(part.trim());
         }
@@ -439,6 +429,7 @@ public class MatchResultPanel extends JPanel {
                     listing ? String.valueOf(i + 1) : (i + 1) + "위",
                     item.getTitle(),
                     item.getBuilding().label() + " " + floorText(item.getFloor()),
+                    item.getStorageLocation().label(),
                     r.finalScore(),
                     r.reason()
             });
@@ -446,7 +437,7 @@ public class MatchResultPanel extends JPanel {
 
         summaryLabel.setText(results.isEmpty() ? "조건에 맞는 보관 중인 물건이 없습니다. 조건을 '모름'으로 바꿔 넓게 찾아 보세요."
                 : listing ? "보관 중인 물건 " + results.size() + "건 (최근 습득 순)"
-                : "가능성이 높은 순서로 " + results.size() + "건을 찾았어요. 행을 누르면 오른쪽에 자세한 근거가 보입니다.");
+                : "가능성이 높은 순서로 " + results.size() + "건을 찾았어요. 행을 누르면 오른쪽에 자세한 근거와 보관 장소가 보입니다.");
 
         approveBtn.setEnabled(!results.isEmpty());
         if (!results.isEmpty()) {
@@ -506,7 +497,7 @@ public class MatchResultPanel extends JPanel {
         publicDetailArea.setText(" ");
         scoreRows.removeAll();
         reasonLabel.setText(" ");
-        pickupNoticeArea.setText("목록에서 물건을 선택하면 수령 방법이 표시됩니다.");
+        pickupNoticeArea.setText("목록에서 물건을 선택하면 보관 장소와 수령 방법이 표시됩니다.");
         revalidate();
         repaint();
     }
@@ -564,7 +555,6 @@ public class MatchResultPanel extends JPanel {
                     + esc(r.reason()), 290));
         }
 
-        // 줄바꿈 높이가 즉시 반영되도록 레이아웃 재계산
         chipRow.revalidate();
         infoRevalidate(nameArea, publicDetailArea);
         revalidate();
@@ -592,9 +582,9 @@ public class MatchResultPanel extends JPanel {
         String ownerStatement = verifierNoteField.getText().trim();
         service.markItemChecking(selected.getId());
 
-        // 관리자만 보는 확인 창에서 등록된 비공개 특징과 소유자 진술을 나란히 비교한다.
         int ans = JOptionPane.showConfirmDialog(this,
                 "[" + selected.getTitle() + "] 소유자 확인\n\n"
+                        + "현재 보관 장소: " + selected.getStorageLocation().label() + "\n"
                         + "등록된 비공개 특징: " + selected.getSecret() + "\n"
                         + "소유자 진술: " + ownerStatement + "\n\n"
                         + "두 내용이 일치합니까?\n"

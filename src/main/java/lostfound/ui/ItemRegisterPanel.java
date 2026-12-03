@@ -13,7 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 1번 탭: 습득물 등록 화면. 종류에 따라 Item 하위 클래스 4종 중 하나를 만들고, 사진을 첨부할 수 있다.
+ * 1번 탭: 습득물 등록 화면. 종류에 따라 Item 하위 클래스 4종 중 하나를 만들고, 사진과 보관 장소를 등록할 수 있다.
  */
 public class ItemRegisterPanel extends JPanel {
 
@@ -32,12 +32,11 @@ public class ItemRegisterPanel extends JPanel {
 
     private final JTextField titleField = new JTextField(22);
     private final JComboBox<Category> categoryBox = new JComboBox<>(REGISTER_CATEGORIES);
-    // 색상은 여러 개 고를 수 있다: 줄무늬 후드티(검정+흰색)처럼 물건 자체가 여러 색인 경우.
-    // 건물은 주운 곳이 한 곳이므로 하나만 고른다 (여러 개면 엉뚱한 검색에도 건물 만점이 붙음).
     private final MultiChoiceCombo<ItemColor> colorBox = new MultiChoiceCombo<>(
             Arrays.asList(REGISTER_COLORS), ItemColor::label, "색상을 골라 주세요");
     private final JComboBox<Building> buildingBox = new JComboBox<>(REGISTER_BUILDINGS);
     private final JComboBox<Integer> floorBox = new JComboBox<>();
+    private final JComboBox<StorageLocation> storageLocationBox = new JComboBox<>(StorageLocation.values());
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 12);
     private final JTextField publicDetailField = new JTextField(28);
     private final JTextField secretField = new JTextField(28);
@@ -70,7 +69,7 @@ public class ItemRegisterPanel extends JPanel {
         title.setFont(Theme.HEADLINE);
         title.setForeground(Theme.TEXT);
         heading.add(title, BorderLayout.NORTH);
-        heading.add(Theme.muted("주운 물건의 사진과 정보를 목록에서 골라 표준화된 형태로 등록합니다. * 표시는 필수 항목입니다."),
+        heading.add(Theme.muted("주운 물건의 사진과 보관 장소 등 정보를 목록에서 골라 표준화된 형태로 등록합니다. * 표시는 필수 항목입니다."),
                 BorderLayout.SOUTH);
         add(heading, BorderLayout.NORTH);
 
@@ -93,13 +92,14 @@ public class ItemRegisterPanel extends JPanel {
         addRow(form, gbc, 2, "세부 정보", subtypePanel);
         addPair(form, gbc, 3, "색상 *", colorBox, "습득 날짜 *", dateField);
         addPair(form, gbc, 4, "습득 건물 *", buildingBox, "층 *", floorBox);
-        addRow(form, gbc, 5, "공개 특징", publicDetailField);
-        addRow(form, gbc, 6, "비공개 특징 *", secretField);
-        gbc.gridx = 1; gbc.gridy = 7; gbc.gridwidth = 3;
+        addRow(form, gbc, 5, "보관 장소 *", storageLocationBox);
+        addRow(form, gbc, 6, "공개 특징", publicDetailField);
+        addRow(form, gbc, 7, "비공개 특징 *", secretField);
+        gbc.gridx = 1; gbc.gridy = 8; gbc.gridwidth = 3;
         form.add(Theme.muted("비공개 특징은 검색 결과에 보이지 않고, 관리자가 소유자를 확인할 때만 사용됩니다."), gbc);
         gbc.gridwidth = 1;
-        gbc.gridx = 0; gbc.gridy = 8; gbc.weighty = 1; gbc.gridwidth = 4;
-        form.add(Box.createGlue(), gbc);   // 남는 공간을 아래로 밀어 양식을 위쪽에 붙임
+        gbc.gridx = 0; gbc.gridy = 9; gbc.weighty = 1; gbc.gridwidth = 4;
+        form.add(Box.createGlue(), gbc);
         gbc.weighty = 0; gbc.gridwidth = 1;
 
         titleField.putClientProperty("JTextField.placeholderText", "예: 갤럭시 버즈2 프로");
@@ -139,8 +139,10 @@ public class ItemRegisterPanel extends JPanel {
         buildingBox.setRenderer((list, val, idx, sel, focus) ->
                 new DefaultListCellRenderer().getListCellRendererComponent(
                         list, val == null ? "" : val.label(), idx, sel, focus));
-        FloorChoices.bind(buildingBox, floorBox, false);   // 건물에 실제로 있는 층만 (기숙사는 14층까지)
-        // 기숙사는 동(101~108동)을 따로 나누지 않으므로, 동 번호를 공개 특징에 적도록 안내한다 (세부 특징 점수로 비교됨)
+        storageLocationBox.setRenderer((list, val, idx, sel, focus) ->
+                new DefaultListCellRenderer().getListCellRendererComponent(
+                        list, val == null ? "" : val.label(), idx, sel, focus));
+        FloorChoices.bind(buildingBox, floorBox, false);
         buildingBox.addActionListener(e -> publicDetailField.putClientProperty("JTextField.placeholderText",
                 buildingBox.getSelectedItem() == Building.DORMITORY
                         ? "예: 104동 3층 휴게실 (기숙사는 동 번호를 꼭 적어 주세요)"
@@ -221,6 +223,7 @@ public class ItemRegisterPanel extends JPanel {
         ItemColor color = colors.get(0);
         Building building = (Building) buildingBox.getSelectedItem();
         int floor = (Integer) floorBox.getSelectedItem();
+        StorageLocation storageLocation = (StorageLocation) storageLocationBox.getSelectedItem();
         String publicDetail = publicDetailField.getText().trim();
         if (buildingBox.getSelectedItem() == Building.DORMITORY && !publicDetail.matches("(?s).*10[1-8]\\s*동.*")) {
             int ans = JOptionPane.showConfirmDialog(this,
@@ -250,6 +253,7 @@ public class ItemRegisterPanel extends JPanel {
         };
 
         newItem.setMoreColors(colors.subList(1, colors.size()));
+        newItem.setStorageLocation(storageLocation);
 
         List<LostFoundService.AlertMatch> alertMatches;
         try {
@@ -258,12 +262,12 @@ public class ItemRegisterPanel extends JPanel {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "등록 실패", JOptionPane.ERROR_MESSAGE);
             return;
         }
-        String done = "[" + id + " / " + title + "] 등록이 완료되었습니다."
+        String done = "[" + id + " / " + title + "] 등록이 완료되었습니다.\n보관 장소: "
+                + newItem.getStorageLocation().label()
                 + (newItem.getPhotoPath() != null ? "\n사진도 함께 저장되었습니다." : "");
         if (alertMatches.isEmpty()) {
             JOptionPane.showMessageDialog(this, done, "등록 완료", JOptionPane.INFORMATION_MESSAGE);
         } else {
-            // 연락처는 이 화면(누구나 볼 수 있음)에 보이지 않고, 관리자 권한 탭에서만 확인한다.
             JOptionPane.showMessageDialog(this,
                     done + "\n\n이 물건을 찾고 있는 분실 알림 신청이 " + alertMatches.size() + "건 있습니다."
                             + "\n관리자 권한 탭의 [분실 알림 신청]에서 연락처를 확인해 연락해 주세요.",
@@ -278,7 +282,8 @@ public class ItemRegisterPanel extends JPanel {
         categoryBox.setSelectedIndex(0);
         colorBox.setSelected(List.of());
         buildingBox.setSelectedIndex(0);
-        FloorChoices.select(floorBox, 1);   // 대부분 1층부터라 기본값을 1층으로
+        FloorChoices.select(floorBox, 1);
+        storageLocationBox.setSelectedIndex(0);
         dateField.setText(LocalDate.now().toString());
         publicDetailField.setText("");
         secretField.setText("");

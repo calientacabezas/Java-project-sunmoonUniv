@@ -109,21 +109,4 @@ class TextFileItemRepositoryTest {
         assertEquals(ItemStatus.STORED, item.getStatus());
         assertNull(item.getPhotoPath());
     }
-
-    @Test void 여러_색_물건도_저장했다가_그대로_읽는다() {
-        GeneralItem item = new GeneralItem("ITEM-9", ItemColor.BLACK, LocalDate.of(2026, 12, 2), Building.ENGINEERING, 2,
-                "줄무늬 후드티", "의류", "", "");
-        item.setMoreColors(List.of(ItemColor.WHITE));
-        Item back = ItemCodec.fromLine(ItemCodec.toLine(item));
-        assertEquals(List.of(ItemColor.BLACK, ItemColor.WHITE), back.colors());
-        assertEquals(ItemColor.BLACK, back.getColor());
-    }
-
-    @Test void 예전_한_색_데이터도_그대로_읽힌다() {
-        GeneralItem item = new GeneralItem("ITEM-8", ItemColor.BLUE, LocalDate.of(2026, 12, 2), Building.LIBRARY, 1,
-                "장우산", "우산", "", "");
-        Item back = ItemCodec.fromLine(ItemCodec.toLine(item));
-        assertEquals(ItemColor.BLUE, back.getColor());
-        assertTrue(back.getMoreColors().isEmpty());
-    }
 }

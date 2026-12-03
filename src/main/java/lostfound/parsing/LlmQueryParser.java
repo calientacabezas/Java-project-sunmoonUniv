@@ -36,12 +36,12 @@ public class LlmQueryParser implements QueryParser {
                 허용된 enum 값 목록:
                 - category: ELECTRONICS, WALLET_CARD, BAG_CLOTHING, GENERAL, UNKNOWN
                 - color: WHITE, BLACK, GRAY, SILVER, RED, PINK, ORANGE, YELLOW, BLUE, NAVY, GREEN, PURPLE, BROWN, BEIGE, UNKNOWN
-                - building: ENGINEERING(공학관), LIBRARY(도서관), STUDENT_HALL(학생회관), MAIN_HALL(본관), HUMANITIES(인문관), NATURAL_SCIENCE(자연관), WONHWA(원화관), SPORTS_SCIENCE(스포츠과학관), GYMNASIUM(체육관), INDUSTRY_ACADEMY(산학협력관), ORANGE_CAFETERIA(오렌지식당), DORMITORY(기숙사), HEALTH_MEDICAL(보건의료관/평생교육원), UNKNOWN
+                - building: ENGINEERING(공학관), LIBRARY(도서관), STUDENT_HALL(학생회관), MAIN_HALL(본관), HUMANITIES(인문관), NATURAL_SCIENCE(자연관), WONHWA(원화관), SPORTS_SCIENCE(스포츠과학관), GYMNASIUM(체육관), INDUSTRY_ACADEMY(산학협력관), ORANGE_CAFETERIA(오렌지식당), DORMITORY(기숙사), HEALTH_MEDICAL(보건의료관/평생교육원), SHUTTLE_BUS_STOP(셔틀버스정류장), EAST_GATE(동문), WEST_GATE(서문), UNKNOWN
                 - 기숙사(성화학숙)는 101동~108동으로 나뉜다. "104동"처럼 동 번호만 말해도 building은 DORMITORY이고, 동 번호는 detailText에 남겨라.
-                - 학교 밖 장소(역, 버스, 정류장 등)는 교내 건물이 아니므로 building은 UNKNOWN으로 둬라.
+                - 교내 셔틀버스정류장(SHUTTLE_BUS_STOP), 동문(EAST_GATE), 서문(WEST_GATE)은 위 허용된 building 값으로 추출하고, 그 외 학교 밖 장소(천안아산역, 시내버스 등)만 building을 UNKNOWN으로 둬라.
                 - 색이 여러 개이거나("검정 흰색 줄무늬") 장소가 여러 곳이면("공학관과 본관 사이") color·building에는 대표 하나를,
                   colors·buildings에는 언급된 값을 모두 배열로 넣어라. 하나뿐이면 colors·buildings는 생략해도 된다.
-                - floor: 정수 (지하1층은 -1, 층수 언급이 없으면 null)
+                - floor: 정수 (지하1층은 -1, 층수 언급이 없거나 야외/정류장/동문/서문이면 null)
                 - lostDate: "YYYY-MM-DD" 또는 언급 없으면 null
                 - detailText: 물품의 브랜드, 모델명, 특징 키워드 요약 문자열
 
