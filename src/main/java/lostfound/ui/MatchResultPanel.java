@@ -37,6 +37,11 @@ public class MatchResultPanel extends JPanel {
     private final Theme.RoundedPanel warningBanner = new Theme.RoundedPanel(Theme.DANGER_SOFT, new Color(0xF5C2C2));
     private final JLabel warningTitle = new JLabel(" ");
     private final JLabel warningSub = Theme.muted(" ");
+    private final Theme.RoundButton warningRequestBtn = Theme.primaryButton("새 물건 알림 신청");
+    // 점수가 충분히 높아도 결과가 마음에 들지 않으면 직접 신청할 수 있게 항상 보이는 안내 띠
+    private final Theme.RoundedPanel requestBar = new Theme.RoundedPanel(Theme.PRIMARY_SOFT, new Color(0xC9D8F5));
+    private final JLabel requestSub = Theme.muted(" ");
+    private final Theme.RoundButton requestBarBtn = Theme.ghostButton("새 물건 알림 신청");
     private SearchQuery lastQuery;
     // 관리자 권한 탭: 분실 알림 신청 목록 버튼
     private final Theme.RoundButton alertsBtn = Theme.ghostButton("분실 알림 신청");
@@ -454,24 +459,57 @@ public class MatchResultPanel extends JPanel {
         texts.setOpaque(false);
         texts.add(warningTitle);
         texts.add(warningSub);
-        Theme.RoundButton requestBtn = Theme.primaryButton("새 물건 알림 신청");
-        requestBtn.addActionListener(e -> AlertRequestDialog.open(this, service, lastQuery));
+        warningRequestBtn.addActionListener(e -> AlertRequestDialog.open(this, service, lastQuery));
         warningBanner.setLayout(new BorderLayout(12, 0));
         warningBanner.setBorder(new EmptyBorder(10, 14, 10, 14));
         warningBanner.add(texts, BorderLayout.CENTER);
-        warningBanner.add(requestBtn, BorderLayout.EAST);
+        warningBanner.add(warningRequestBtn, BorderLayout.EAST);
         warningBanner.setVisible(false);
+
+        JLabel requestTitle = new JLabel("찾는 물건이 목록에 없나요?");
+        requestTitle.setFont(Theme.font(Font.BOLD, 14));
+        requestTitle.setForeground(Theme.PRIMARY_DARK);
+        JPanel requestTexts = new JPanel(new GridLayout(2, 1, 0, 2));
+        requestTexts.setOpaque(false);
+        requestTexts.add(requestTitle);
+        requestTexts.add(requestSub);
+        requestBarBtn.addActionListener(e -> AlertRequestDialog.open(this, service, lastQuery));
+        requestBar.setLayout(new BorderLayout(12, 0));
+        requestBar.setBorder(new EmptyBorder(10, 14, 10, 14));
+        requestBar.add(requestTexts, BorderLayout.CENTER);
+        requestBar.add(requestBarBtn, BorderLayout.EAST);
+        requestBar.setVisible(false);
+
+        JPanel stack = new JPanel();
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        stack.setOpaque(false);
+        warningBanner.setAlignmentX(LEFT_ALIGNMENT);
+        requestBar.setAlignmentX(LEFT_ALIGNMENT);
+        stack.add(warningBanner);
+        stack.add(requestBar);
         JPanel wrap = new JPanel(new BorderLayout());
         wrap.setOpaque(false);
         wrap.setBorder(new EmptyBorder(8, 0, 0, 0));
-        wrap.add(warningBanner, BorderLayout.CENTER);
+        wrap.add(stack, BorderLayout.CENTER);
         return wrap;
     }
 
-    /** 검색 결과가 없거나 1위 점수가 기준(85점)보다 낮으면 경고와 알림 신청 버튼을 보인다. */
+    /**
+     * 검색 결과 화면(관리자 탭 제외)에는 [새 물건 알림 신청] 버튼을 항상 보인다.
+     * 결과가 없거나 1위 점수가 기준(85점)보다 낮으면 빨간 경고 띠로, 그렇지 않으면 파란 안내 띠로 보여 준다.
+     * 점수는 조건이 적을수록(색상·건물이 "모름") 높게 나올 수 있어, 경고가 없어도 사용자가 직접 신청할 수 있어야 한다.
+     */
     private void refreshWarning(List<MatchResult> results) {
-        boolean show = !allowApproval && lastQuery != null && AlertRequestDialog.canRequest(lastQuery)
-                && LostFoundService.isLowConfidence(results);
+        boolean searched = !allowApproval && lastQuery != null;   // 조건 검색 결과일 때만 (전체 목록 보기는 제외)
+        boolean canRequest = AlertRequestDialog.canRequest(lastQuery);
+        boolean show = searched && LostFoundService.isLowConfidence(results);
+        String needCondition = "물건 종류나 특징을 입력하고 다시 검색하면 신청할 수 있어요.";
+        warningRequestBtn.setEnabled(canRequest);
+        requestBarBtn.setEnabled(canRequest);
+        requestSub.setText(canRequest
+                ? "알림을 신청하면 맞는 물건이 새로 등록될 때 연락드려요."
+                : needCondition);
+        requestBar.setVisible(searched && !show);
         if (show) {
             warningTitle.setText(results.isEmpty()
                     ? "조건에 맞는 물건이 아직 등록되지 않았어요."
@@ -480,6 +518,7 @@ public class MatchResultPanel extends JPanel {
                     ? "알림을 신청하면 맞는 물건이 들어올 때 연락드려요."
                     : "1위 물건도 말씀하신 조건과 충분히 맞지 않아요. 알림을 신청하면 맞는 물건이 들어올 때 연락드려요.");
         }
+        if (show && !canRequest) warningSub.setText(needCondition);
         warningBanner.setVisible(show);
     }
 
